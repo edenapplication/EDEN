@@ -898,30 +898,32 @@
 
                         @foreach($tousBeneficiaires as $item)
                             @php
-                                $b = $item['benef'];
-                                $d = $item['dossier'];
+    $b = $item['benef'];
+    $d = $item['dossier'];
 
-                                $benefAffs = $b->affectations()
-                                    ->with(['lot', 'bloc', 'grandSite', 'tf', 'site'])
-                                    ->where('statut', 'actif')
-                                    ->get();
+    $benefAffs = $b->affectations()
+        ->with(['lot', 'bloc', 'grandSite', 'tf', 'site'])
+        ->where('statut', 'actif')
+        ->get();
 
-                                $nbLotsB = $benefAffs->count();
+    $nbLotsB = $benefAffs->count();
 
-                                $superficieTotale = $benefAffs->sum(function($aff) {
-                                    return $aff->lot?->superficie ?? 0;
-                                });
+    // ✅ Superficie effective :
+    //    - lots affectés → somme des lots
+    //    - porteur sans lot → superficie du dossier
+    //    - non-porteur sans lot → 0
+    $superficieTotale = $b->superficie_effective;
 
-                                $etapeActive = $b->etape_actuelle ?? null;
-                                $etapesConfig = \App\Models\Beneficiaire::etapesConfig();
-                                $etapeInfo = $etapeActive && isset($etapesConfig[$etapeActive])
-                                    ? $etapesConfig[$etapeActive]
-                                    : null;
+    $etapeActive = $b->etape_actuelle ?? null;
+    $etapesConfig = \App\Models\Beneficiaire::etapesConfig();
+    $etapeInfo = $etapeActive && isset($etapesConfig[$etapeActive])
+        ? $etapesConfig[$etapeActive]
+        : null;
 
-                                $lotsParGrandSite = $benefAffs->groupBy(function($aff) {
-                                    return $aff->grandSite?->nom ?? 'Site inconnu';
-                                });
-                            @endphp
+    $lotsParGrandSite = $benefAffs->groupBy(function($aff) {
+        return $aff->grandSite?->nom ?? 'Site inconnu';
+    });
+@endphp
 
                             <div class="benef-card"
                                  data-benef-id="{{ $b->id }}"
@@ -989,23 +991,33 @@
                                         @endforeach
 
                                         <span class="badge-superficie">
-                                            📐 {{ number_format($superficieTotale, 0, ',', ' ') }} m²
-                                        </span>
+    📐 {{ number_format($superficieTotale, 0, ',', ' ') }} m²
+</span>
 
-                                        <span class="badge-count">
-                                            📦 {{ $nbLotsB }} lot(s)
-                                        </span>
-                                    </div>
-                                    @else
-                                        <div class="benef-detail-badges" style="margin-top:6px;">
-                                            <span style="font-size:10px;color:#94a3b8;font-style:italic;">
-                                                Aucun lot affecté
-                                            </span>
-                                            <span class="badge-superficie" style="opacity:0.5;">
-                                                📐 0 m²
-                                            </span>
-                                        </div>
-                                    @endif
+<span class="badge-count">
+    📦 {{ $nbLotsB }} lot(s)
+</span>
+</div>
+@else
+<div class="benef-detail-badges" style="margin-top:6px;">
+    <span style="font-size:10px;color:#94a3b8;font-style:italic;">
+        @if($b->est_porteur)
+            Propriétaire du dossier (aucun lot morcelé)
+        @else
+            Aucun lot affecté
+        @endif
+    </span>
+    @if($superficieTotale > 0)
+        <span class="badge-superficie">
+            📐 {{ number_format($superficieTotale, 0, ',', ' ') }} m²
+        </span>
+    @else
+        <span class="badge-superficie" style="opacity:0.5;">
+            📐 0 m²
+        </span>
+    @endif
+</div>
+@endif
 
                                     @if($etapeInfo)
                                     <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;">

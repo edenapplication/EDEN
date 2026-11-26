@@ -85,84 +85,90 @@ class DossierClientController extends Controller
     //   - Filtre sexe               → appliqué aux clients
     // ════════════════════════════════════════════════════════════════
     public function exportExcel(Request $request)
-    {
-        try {
-            // ✅ Récupérer les IDs sélectionnés
-            $clientIds  = $request->input('client_ids', []);
-            $benefIds   = $request->input('beneficiaire_ids', []);
-            $benefSexe  = $request->input('benef_sexe');    // ✅ AJOUT
-            $clientSexe = $request->input('sexe');           // ✅ AJOUT
+{
+    try {
+        $clientIds  = $request->input('client_ids', []);
+        $benefIds   = $request->input('beneficiaire_ids', []);
+        $benefSexe  = $request->input('benef_sexe');
+        $clientSexe = $request->input('sexe');
 
-            // ✅ Compatibilité ancien format (ids[]) → traités comme clients
-            $legacyIds = $request->input('ids', []);
-            if (!empty($legacyIds)) {
-                $clientIds = array_merge($clientIds, $legacyIds);
-            }
-
-            $hasClientSelection = !empty($clientIds);
-            $hasBenefSelection  = !empty($benefIds);
-            $hasAnySelection    = $hasClientSelection || $hasBenefSelection;
-
-            $dossiers      = collect();
-            $beneficiaires = collect();
-
-            // ═══════════════════════════════════════════════════════════
-            // 1. CLIENTS
-            // ═══════════════════════════════════════════════════════════
-            if ($hasClientSelection) {
-                $dossiers = $this->getDossiersQuery($request, $clientSexe)
-                    ->whereIn('client_id', $clientIds)
-                    ->orderByDesc('created_at')
-                    ->get();
-            } elseif (!$hasAnySelection) {
-                $dossiers = $this->getDossiersQuery($request, $clientSexe)
-                    ->orderByDesc('created_at')
-                    ->get();
-            }
-
-            // ═══════════════════════════════════════════════════════════
-            // 2. BÉNÉFICIAIRES
-            // ═══════════════════════════════════════════════════════════
-            if ($hasBenefSelection && !$hasClientSelection) {
-                $beneficiaires = $this->getBeneficiairesQuery($request, $benefSexe)
-                    ->whereIn('id', $benefIds)
-                    ->orderByDesc('created_at')
-                    ->get();
-
-            } elseif ($hasBenefSelection && $hasClientSelection) {
-                $beneficiaires = $this->getBeneficiairesQuery($request, $benefSexe)
-                    ->where(function ($q) use ($benefIds, $clientIds) {
-                        $q->whereIn('id', $benefIds)
-                          ->orWhereHas('dossier', fn($sub) => $sub->whereIn('client_id', $clientIds));
-                    })
-                    ->orderByDesc('created_at')
-                    ->get();
-
-            } elseif ($hasClientSelection && !$hasBenefSelection) {
-                $beneficiaires = $this->getBeneficiairesQuery($request, $benefSexe)
-                    ->whereHas('dossier', fn($q) => $q->whereIn('client_id', $clientIds))
-                    ->orderByDesc('created_at')
-                    ->get();
-
-            } else {
-                $beneficiaires = $this->getBeneficiairesQuery($request, $benefSexe)
-                    ->orderByDesc('created_at')
-                    ->get();
-            }
-
-            if ($dossiers->isEmpty() && $beneficiaires->isEmpty()) {
-                return $this->generateEmptyExcel();
-            }
-
-            return $this->generateExcel($dossiers, $beneficiaires);
-
-        } catch (\Throwable $e) {
-            Log::error('Erreur exportExcel: ' . $e->getMessage(), [
-                'trace' => $e->getTraceAsString(),
-            ]);
-            return back()->with('error', 'Erreur lors de l\'export: ' . $e->getMessage());
+        // Compatibilité ancien format ids[]
+        $legacyIds = $request->input('ids', []);
+        if (!empty($legacyIds)) {
+            $clientIds = array_merge($clientIds, $legacyIds);
         }
+
+        $hasClientSelection = !empty($clientIds);
+        $hasBenefSelection  = !empty($benefIds);
+        $hasAnySelection    = $hasClientSelection || $hasBenefSelection;
+
+        $dossiers      = collect();
+        $beneficiaires = collect();
+
+        // ═══════════════════════════════════════════════════════════
+        // 1. CLIENTS → leurs dossiers
+        // ═══════════════════════════════════════════════════════════
+        if ($hasClientSelection) {
+            $dossiers = $this->getDossiersQuery($request, $clientSexe)
+                ->whereIn('client_id', $clientIds)
+                ->orderByDesc('created_at')
+                ->get();
+        } elseif (!$hasAnySelection) {
+            $dossiers = $this->getDossiersQuery($request, $clientSexe)
+                ->orderByDesc('created_at')
+                ->get();
+        }
+
+        // ═══════════════════════════════════════════════════════════
+        // 2. BÉNÉFICIAIRES
+        //    ✅ On force le chargement de :
+        //       - dossier (pour est_porteur + superficie_dossier)
+        //       - affectations.lot (pour superficie_effective)
+        // ═══════════════════════════════════════════════════════════
+        if ($hasBenefSelection && !$hasClientSelection) {
+            $beneficiaires = $this->getBeneficiairesQuery($request, $benefSexe)
+                ->with(['dossier', 'affectations.lot'])          // ✅ AJOUT
+                ->whereIn('id', $benefIds)
+                ->orderByDesc('created_at')
+                ->get();
+
+        } elseif ($hasBenefSelection && $hasClientSelection) {
+            $beneficiaires = $this->getBeneficiairesQuery($request, $benefSexe)
+                ->with(['dossier', 'affectations.lot'])          // ✅ AJOUT
+                ->where(function ($q) use ($benefIds, $clientIds) {
+                    $q->whereIn('id', $benefIds)
+                      ->orWhereHas('dossier', fn($sub) => $sub->whereIn('client_id', $clientIds));
+                })
+                ->orderByDesc('created_at')
+                ->get();
+
+        } elseif ($hasClientSelection && !$hasBenefSelection) {
+            $beneficiaires = $this->getBeneficiairesQuery($request, $benefSexe)
+                ->with(['dossier', 'affectations.lot'])          // ✅ AJOUT
+                ->whereHas('dossier', fn($q) => $q->whereIn('client_id', $clientIds))
+                ->orderByDesc('created_at')
+                ->get();
+
+        } else {
+            $beneficiaires = $this->getBeneficiairesQuery($request, $benefSexe)
+                ->with(['dossier', 'affectations.lot'])          // ✅ AJOUT
+                ->orderByDesc('created_at')
+                ->get();
+        }
+
+        if ($dossiers->isEmpty() && $beneficiaires->isEmpty()) {
+            return $this->generateEmptyExcel();
+        }
+
+        return $this->generateExcel($dossiers, $beneficiaires);
+
+    } catch (\Throwable $e) {
+        Log::error('Erreur exportExcel: ' . $e->getMessage(), [
+            'trace' => $e->getTraceAsString(),
+        ]);
+        return back()->with('error', 'Erreur lors de l\'export: ' . $e->getMessage());
     }
+}
 
     // ════════════════════════════════════════════════════════════════
     // ✅ HELPERS : Requêtes avec relations + filtres
@@ -220,193 +226,195 @@ class DossierClientController extends Controller
     // ════════════════════════════════════════════════════════════════
 
     private function generateExcel($dossiers, $beneficiaires = null)
-    {
-        $beneficiaires = $beneficiaires ?? collect();
+{
+    $beneficiaires = $beneficiaires ?? collect();
 
-        $spreadsheet = new Spreadsheet();
-        $sheet       = $spreadsheet->getActiveSheet();
-        $sheet->setTitle('Clients & Bénéficiaires');
+    $spreadsheet = new Spreadsheet();
+    $sheet       = $spreadsheet->getActiveSheet();
+    $sheet->setTitle('Clients & Bénéficiaires');
 
-        // ═══ EN-TÊTES ═══
-        $headers = [
-            'A'=>'Identifiant','B'=>'Mot de passe','C'=>'Nom','D'=>'Email',
-            'E'=>'Téléphone','F'=>'Ville','G'=>'Sexe','H'=>'Rôle','I'=>'Actif',
-            'J'=>'Intitulé dossier','K'=>'Superficie (m²)',
-            'L'=>'Date paiement (YYYY-MM-DD)','M'=>'Notes dossier',
-            'N'=>'Identifiant accès 2','O'=>'Identifiant accès 3','P'=>'Identifiant accès 4',
-        ];
+    // ═══ EN-TÊTES ═══
+    $headers = [
+        'A'=>'Identifiant','B'=>'Mot de passe','C'=>'Nom','D'=>'Email',
+        'E'=>'Téléphone','F'=>'Ville','G'=>'Sexe','H'=>'Rôle','I'=>'Actif',
+        'J'=>'Intitulé dossier','K'=>'Superficie (m²)',
+        'L'=>'Date paiement (YYYY-MM-DD)','M'=>'Notes dossier',
+        'N'=>'Identifiant accès 2','O'=>'Identifiant accès 3','P'=>'Identifiant accès 4',
+    ];
 
-        foreach ($headers as $col => $header) {
-            $sheet->setCellValue($col.'1', $header);
-            $sheet->getStyle($col.'1')->getFont()->setBold(true);
-            $sheet->getStyle($col.'1')->getFill()
-                  ->setFillType(Fill::FILL_SOLID)
-                  ->getStartColor()->setRGB('1E3A5F');
-            $sheet->getStyle($col.'1')->getFont()->getColor()->setRGB('FFFFFF');
-        }
-
-        $row = 2;
-
-        // ═══════════════════════════════════════════════════════════
-        // 1. CLIENTS
-        // ═══════════════════════════════════════════════════════════
-        foreach ($dossiers as $dossier) {
-            $client = $dossier->client;
-            if (!$client) continue;
-
-            $nom       = $client->name ?? '';
-            $telephone = $client->phone ?? '';
-            $sexe      = $client->sexe ?? 'non_renseigne';
-
-            // Intitulé = Grand Site(s) de ses lots
-            $grandsSites = $dossier->affectations
-                ->pluck('grandSite.nom')
-                ->filter()
-                ->unique();
-
-            if ($grandsSites->isEmpty() && $dossier->grandSite) {
-                $grandsSites = collect([$dossier->grandSite->nom]);
-            }
-
-            $intitule = $grandsSites->implode(', ') ?: ($dossier->nom_dossier ?? '-');
-
-            // Superficie = somme des superficies des lots
-            $superficieTotale = $dossier->affectations->sum(
-                fn($aff) => $aff->lot?->superficie ?? 0
-            );
-
-            if ($superficieTotale === 0 && $dossier->superficie_voulue) {
-                $superficieTotale = $dossier->superficie_voulue;
-            }
-
-            // Date paiement
-            $premierPaiement = $dossier->paiements->first();
-            $datePaiement = $premierPaiement
-                ? \Carbon\Carbon::parse($premierPaiement->date_paiement)->format('d/m/Y')
-                : '';
-
-            // Email généré
-            $emailGen = $nom
-                ? strtolower(str_replace([' ',"'"], ['.',''],
-                    iconv('UTF-8','ASCII//TRANSLIT',$nom))).'@edengroup.cm'
-                : '';
-
-            // Sexe
-            $sexeLabel = match($sexe) {
-                'masculin' => 'Masculin',
-                'feminin'  => 'Féminin',
-                default    => 'Non renseigné',
-            };
-
-            // Identifiant
-            $identifiant = strtolower(preg_replace('/[^a-zA-Z0-9]/', '', $nom));
-            $identifiant = substr($identifiant, 0, 15) ?: 'user';
-
-            $sheet->setCellValue('A'.$row, $identifiant);
-            $sheet->setCellValue('B'.$row, 'eden');
-            $sheet->setCellValue('C'.$row, $nom);
-            $sheet->setCellValue('D'.$row, $emailGen);
-            $sheet->setCellValue('E'.$row, $telephone);
-            $sheet->setCellValue('F'.$row, 'Yaoundé');
-            $sheet->setCellValue('G'.$row, $sexeLabel);
-            $sheet->setCellValue('H'.$row, 'client');
-            $sheet->setCellValue('I'.$row, 'Oui');
-            $sheet->setCellValue('J'.$row, $intitule);
-            $sheet->setCellValue('K'.$row, $superficieTotale ?: '');
-            $sheet->setCellValue('L'.$row, $datePaiement);
-            $sheet->setCellValue('M'.$row, 'EDEN GROUP');
-            $sheet->setCellValue('N'.$row, '');
-            $sheet->setCellValue('O'.$row, '');
-            $sheet->setCellValue('P'.$row, '');
-            $row++;
-        }
-
-        // ═══════════════════════════════════════════════════════════
-        // 2. BÉNÉFICIAIRES
-        // ═══════════════════════════════════════════════════════════
-        foreach ($beneficiaires as $benef) {
-            $dossier = $benef->dossier;
-            $client  = $benef->client ?? $dossier?->client;
-
-            $nom       = $benef->nom ?? '';
-            $telephone = $benef->telephone ?? ($client?->phone ?? '');
-
-            // Intitulé = Grand Site(s) de ses lots
-            $grandsSites = $benef->affectations
-                ->pluck('grandSite.nom')
-                ->filter()
-                ->unique();
-
-            if ($grandsSites->isEmpty() && $dossier?->grandSite) {
-                $grandsSites = collect([$dossier->grandSite->nom]);
-            }
-
-            $intitule = $grandsSites->implode(', ') ?: '-';
-
-            // Superficie = somme des superficies des lots
-            $superficieTotale = $benef->affectations->sum(
-                fn($aff) => $aff->lot?->superficie ?? 0
-            );
-
-            // Date paiement
-            $premierPaiement = $dossier?->paiements->first();
-            $datePaiement = $premierPaiement
-                ? \Carbon\Carbon::parse($premierPaiement->date_paiement)->format('d/m/Y')
-                : '';
-
-            // Email généré
-            $emailGen = $nom
-                ? strtolower(str_replace([' ',"'"], ['.',''],
-                    iconv('UTF-8','ASCII//TRANSLIT',$nom))).'@edengroup.cm'
-                : '';
-
-            // Sexe — ✅ Utilise le sexe du bénéficiaire (pas du client)
-            $sexe = $benef->sexe ?? 'non_renseigne';
-            $sexeLabel = match($sexe) {
-                'masculin' => 'Masculin',
-                'feminin'  => 'Féminin',
-                default    => 'Non renseigné',
-            };
-
-            // Identifiant
-            $identifiant = strtolower(preg_replace('/[^a-zA-Z0-9]/', '', $nom));
-            $identifiant = substr($identifiant, 0, 15) ?: 'user';
-
-            $sheet->setCellValue('A'.$row, $identifiant);
-            $sheet->setCellValue('B'.$row, 'eden');
-            $sheet->setCellValue('C'.$row, $nom);
-            $sheet->setCellValue('D'.$row, $emailGen);
-            $sheet->setCellValue('E'.$row, $telephone);
-            $sheet->setCellValue('F'.$row, 'Yaoundé');
-            $sheet->setCellValue('G'.$row, $sexeLabel);
-            $sheet->setCellValue('H'.$row, 'client');
-            $sheet->setCellValue('I'.$row, 'Oui');
-            $sheet->setCellValue('J'.$row, $intitule);
-            $sheet->setCellValue('K'.$row, $superficieTotale ?: '');
-            $sheet->setCellValue('L'.$row, $datePaiement);
-            $sheet->setCellValue('M'.$row, 'EDEN GROUP');
-            $sheet->setCellValue('N'.$row, '');
-            $sheet->setCellValue('O'.$row, '');
-            $sheet->setCellValue('P'.$row, '');
-            $row++;
-        }
-
-        // ═══ AUTO SIZE ═══
-        foreach (range('A','P') as $col)
-            $sheet->getColumnDimension($col)->setAutoSize(true);
-
-        // ═══ TÉLÉCHARGEMENT ═══
-        $fileName = 'clients_beneficiaires_'.now()->format('Y-m-d_H-i').'.xlsx';
-        $writer   = new Xlsx($spreadsheet);
-
-        return response()->stream(function() use ($writer) {
-            $writer->save('php://output');
-        }, 200, [
-            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-            'Content-Disposition' => 'attachment; filename="'.$fileName.'"',
-            'Cache-Control' => 'max-age=0',
-        ]);
+    foreach ($headers as $col => $header) {
+        $sheet->setCellValue($col.'1', $header);
+        $sheet->getStyle($col.'1')->getFont()->setBold(true);
+        $sheet->getStyle($col.'1')->getFill()
+              ->setFillType(Fill::FILL_SOLID)
+              ->getStartColor()->setRGB('1E3A5F');
+        $sheet->getStyle($col.'1')->getFont()->getColor()->setRGB('FFFFFF');
     }
+
+    $row = 2;
+
+    // ═══════════════════════════════════════════════════════════
+    // 1. CLIENTS
+    // ═══════════════════════════════════════════════════════════
+    foreach ($dossiers as $dossier) {
+        $client = $dossier->client;
+        if (!$client) continue;
+
+        $nom       = $client->name ?? '';
+        $telephone = $client->phone ?? '';
+        $sexe      = $client->sexe ?? 'non_renseigne';
+
+        // Intitulé = Grand Site(s) de ses lots
+        $grandsSites = $dossier->affectations
+            ->pluck('grandSite.nom')
+            ->filter()
+            ->unique();
+
+        if ($grandsSites->isEmpty() && $dossier->grandSite) {
+            $grandsSites = collect([$dossier->grandSite->nom]);
+        }
+
+        $intitule = $grandsSites->implode(', ') ?: ($dossier->nom_dossier ?? '-');
+
+        // Superficie = somme des superficies des lots
+        $superficieTotale = $dossier->affectations->sum(
+            fn($aff) => $aff->lot?->superficie ?? 0
+        );
+
+        // Fallback : superficie voulue du dossier
+        if ($superficieTotale === 0 && $dossier->superficie_voulue) {
+            $superficieTotale = $dossier->superficie_voulue;
+        }
+
+        // Date paiement
+        $premierPaiement = $dossier->paiements->first();
+        $datePaiement = $premierPaiement
+            ? \Carbon\Carbon::parse($premierPaiement->date_paiement)->format('d/m/Y')
+            : '';
+
+        // Email généré
+        $emailGen = $nom
+            ? strtolower(str_replace([' ',"'"], ['.',''],
+                iconv('UTF-8','ASCII//TRANSLIT',$nom))).'@edengroup.cm'
+            : '';
+
+        // Sexe
+        $sexeLabel = match($sexe) {
+            'masculin' => 'Masculin',
+            'feminin'  => 'Féminin',
+            default    => 'Non renseigné',
+        };
+
+        // Identifiant
+        $identifiant = strtolower(preg_replace('/[^a-zA-Z0-9]/', '', $nom));
+        $identifiant = substr($identifiant, 0, 15) ?: 'user';
+
+        $sheet->setCellValue('A'.$row, $identifiant);
+        $sheet->setCellValue('B'.$row, 'eden');
+        $sheet->setCellValue('C'.$row, $nom);
+        $sheet->setCellValue('D'.$row, $emailGen);
+        $sheet->setCellValue('E'.$row, $telephone);
+        $sheet->setCellValue('F'.$row, 'Yaoundé');
+        $sheet->setCellValue('G'.$row, $sexeLabel);
+        $sheet->setCellValue('H'.$row, 'client');
+        $sheet->setCellValue('I'.$row, 'Oui');
+        $sheet->setCellValue('J'.$row, $intitule);
+        $sheet->setCellValue('K'.$row, $superficieTotale ?: '');
+        $sheet->setCellValue('L'.$row, $datePaiement);
+        $sheet->setCellValue('M'.$row, 'EDEN GROUP');
+        $sheet->setCellValue('N'.$row, '');
+        $sheet->setCellValue('O'.$row, '');
+        $sheet->setCellValue('P'.$row, '');
+        $row++;
+    }
+
+    // ═══════════════════════════════════════════════════════════
+    // 2. BÉNÉFICIAIRES
+    // ═══════════════════════════════════════════════════════════
+    foreach ($beneficiaires as $benef) {
+        $dossier = $benef->dossier;
+        $client  = $benef->client ?? $dossier?->client;
+
+        $nom       = $benef->nom ?? '';
+        $telephone = $benef->telephone ?? ($client?->phone ?? '');
+
+        // Intitulé = Grand Site(s) de ses lots
+        $grandsSites = $benef->affectations
+            ->pluck('grandSite.nom')
+            ->filter()
+            ->unique();
+
+        if ($grandsSites->isEmpty() && $dossier?->grandSite) {
+            $grandsSites = collect([$dossier->grandSite->nom]);
+        }
+
+        $intitule = $grandsSites->implode(', ') ?: '-';
+
+        // ✅ Superficie effective :
+        //    - lots affectés → somme des lots
+        //    - porteur sans lot → superficie du dossier
+        //    - non-porteur sans lot → 0
+        $superficieTotale = $benef->superficie_effective;
+
+        // Date paiement
+        $premierPaiement = $dossier?->paiements->first();
+        $datePaiement = $premierPaiement
+            ? \Carbon\Carbon::parse($premierPaiement->date_paiement)->format('d/m/Y')
+            : '';
+
+        // Email généré
+        $emailGen = $nom
+            ? strtolower(str_replace([' ',"'"], ['.',''],
+                iconv('UTF-8','ASCII//TRANSLIT',$nom))).'@edengroup.cm'
+            : '';
+
+        // Sexe — ✅ Utilise le sexe du bénéficiaire (pas du client)
+        $sexe = $benef->sexe ?? 'non_renseigne';
+        $sexeLabel = match($sexe) {
+            'masculin' => 'Masculin',
+            'feminin'  => 'Féminin',
+            default    => 'Non renseigné',
+        };
+
+        // Identifiant
+        $identifiant = strtolower(preg_replace('/[^a-zA-Z0-9]/', '', $nom));
+        $identifiant = substr($identifiant, 0, 15) ?: 'user';
+
+        $sheet->setCellValue('A'.$row, $identifiant);
+        $sheet->setCellValue('B'.$row, 'eden');
+        $sheet->setCellValue('C'.$row, $nom);
+        $sheet->setCellValue('D'.$row, $emailGen);
+        $sheet->setCellValue('E'.$row, $telephone);
+        $sheet->setCellValue('F'.$row, 'Yaoundé');
+        $sheet->setCellValue('G'.$row, $sexeLabel);
+        $sheet->setCellValue('H'.$row, 'client');
+        $sheet->setCellValue('I'.$row, 'Oui');
+        $sheet->setCellValue('J'.$row, $intitule);
+        $sheet->setCellValue('K'.$row, $superficieTotale ?: '');
+        $sheet->setCellValue('L'.$row, $datePaiement);
+        $sheet->setCellValue('M'.$row, 'EDEN GROUP');
+        $sheet->setCellValue('N'.$row, '');
+        $sheet->setCellValue('O'.$row, '');
+        $sheet->setCellValue('P'.$row, '');
+        $row++;
+    }
+
+    // ═══ AUTO SIZE ═══
+    foreach (range('A','P') as $col)
+        $sheet->getColumnDimension($col)->setAutoSize(true);
+
+    // ═══ TÉLÉCHARGEMENT ═══
+    $fileName = 'clients_beneficiaires_'.now()->format('Y-m-d_H-i').'.xlsx';
+    $writer   = new Xlsx($spreadsheet);
+
+    return response()->stream(function() use ($writer) {
+        $writer->save('php://output');
+    }, 200, [
+        'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'Content-Disposition' => 'attachment; filename="'.$fileName.'"',
+        'Cache-Control' => 'max-age=0',
+    ]);
+}
 
     // ════════════════════════════════════════════════════════════════
     // ✅ EXCEL VIDE

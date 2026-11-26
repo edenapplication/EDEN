@@ -1,6 +1,5 @@
 <?php
 
-
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
@@ -9,13 +8,14 @@ use App\Traits\Auditable;
 class Beneficiaire extends Model
 {
     use Auditable;
+
     protected $table = 'beneficiaires';
 
     protected $fillable = [
         'dossier_client_id',
         'nom',
         'telephone',
-        'sexe',  
+        'sexe',
         'cni_path',
         'lots_texte',
         'superficie_attribuee',
@@ -54,8 +54,24 @@ class Beneficiaire extends Model
         return $this->hasMany(Affectation::class, 'beneficiaire_id');
     }
 
+    // ✅ Relations avec les paiements
+    public function paiements()
+    {
+        return $this->hasMany(BeneficiairePaiement::class, 'beneficiaire_id');
+    }
+
+    public function paiementsTechniques()
+    {
+        return $this->hasMany(PaiementTechnique::class, 'beneficiaire_id');
+    }
+
+    public function paiementsLogistiques()
+    {
+        return $this->hasMany(PaiementLogistique::class, 'beneficiaire_id');
+    }
+
     // ════════════════════════════════════════════════════════════
-    // HELPERS
+    // HELPERS — CNI / SUPERFICIE / SEXE
     // ════════════════════════════════════════════════════════════
     public function getCniUrlAttribute(): ?string
     {
@@ -68,28 +84,125 @@ class Beneficiaire extends Model
     }
 
     // ✅ Helper pour afficher le sexe avec icône
-public function getSexeLabelAttribute(): string
+    public function getSexeLabelAttribute(): string
+    {
+        return match($this->sexe) {
+            'masculin' => '👨 Masculin',
+            'feminin'  => '👩 Féminin',
+            default    => '—',
+        };
+    }
+
+    /**
+     * ✅ Nom avec civilité : "M. NOM" ou "Mme NOM"
+     */
+    public function getNomAvecCiviliteAttribute(): string
+    {
+        $civilite = match($this->sexe) {
+            'masculin' => 'M.',
+            'feminin'  => 'Mme',
+            default    => '',          // Pas de sexe → pas de préfixe
+        };
+
+        return trim($civilite . ' ' . $this->nom);
+    }
+
+    // ════════════════════════════════════════════════════════════
+    // ✅ NOUVEAUX HELPERS — PORTEUR / SUPERFICIE EFFECTIVE
+    // ════════════════════════════════════════════════════════════
+
+    /**
+     * Indique si ce bénéficiaire est le porteur du dossier
+     * (= le client parent du dossier).
+     */
+    public function getEstPorteurAttribute(): bool
+    {
+        return $this->client_id
+            && $this->dossier
+            && ((int) $this->client_id === (int) $this->dossier->client_id);
+    }
+
+    /**
+     * Superficie réellement affectée via des lots (hors fallback porteur).
+     *
+     * - Si le bénéficiaire a des affectations → somme des superficies des lots
+     * - Sinon → 0
+     *
+     * Utile pour les calculs de répartition / pourcentage / morcellement :
+     * le porteur sans lot ne doit PAS compter ici (sinon double comptage).
+     */
+    public function getSuperficieAffecteeLotsAttribute(): float
+    {
+        return (float) $this->affectations
+            ->sum(fn($a) => $a->lot?->superficie ?? 0);
+    }
+
+    /**
+     * Superficie "effective" (affichage côté bénéficiaire).
+     *
+     * - Si des lots sont affectés → somme des lots
+     * - Sinon, si c'est le porteur du dossier → superficie du dossier
+     * - Sinon → 0
+     *
+     * Utilise la colonne stockée `superficie_attribuee` (déjà correctement
+     * calculée par le contrôleur store/update) comme source de vérité pour
+     * le fallback porteur.
+     */
+    // app/Models/Beneficiaire.php
+
+public function getSuperficieEffectiveAttribute(): float
 {
-    return match($this->sexe) {
-        'masculin' => '👨 Masculin',
-        'feminin'  => '👩 Féminin',
-        default    => '—',
-    };
+    // ✅ Force le chargement si non chargé (lazy loading explicite)
+    if (!$this->relationLoaded('affectations')) {
+        $this->load('affectations.lot');
+    }
+    if (!$this->relationLoaded('dossier')) {
+        $this->load('dossier');
+    }
+
+    // Cas 1 : lots affectés → somme des lots
+    if ($this->affectations->isNotEmpty()) {
+        return (float) $this->affectations
+            ->sum(fn($a) => $a->lot?->superficie ?? 0);
+    }
+
+    // Cas 2 : porteur du dossier sans lot → superficie du dossier
+    if ($this->est_porteur) {
+        return (float) ($this->dossier?->superficie_dossier ?? 0);
+    }
+
+    // Cas 3 : non-porteur sans lot → 0
+    return 0.0;
 }
 
-/**
- * ✅ Nom avec civilité : "M. NOM" ou "Mme NOM"
- */
-public function getNomAvecCiviliteAttribute(): string
-{
-    $civilite = match($this->sexe) {
-        'masculin' => 'M.',
-        'feminin'  => 'Mme',
-        default    => '',          // Pas de sexe → pas de préfixe
-    };
+    /**
+     * Libellé formaté de la superficie effective
+     */
+    public function getSuperficieEffectiveFormateeAttribute(): string
+    {
+        return number_format($this->superficie_effective, 0, ',', ' ') . ' m²';
+    }
 
-    return trim($civilite . ' ' . $this->nom);
-}
+    // ════════════════════════════════════════════════════════════
+    // ✅ TOTAUX PAIEMENTS
+    // ════════════════════════════════════════════════════════════
+
+    // Total payé par ce bénéficiaire (tous types)
+    public function getTotalPayeAttribute(): float
+    {
+        return $this->paiements()->sum('montant');
+    }
+
+    // Total payé par type
+    public function getTotalPayeTechniqueAttribute(): float
+    {
+        return $this->paiements()->where('paiement_type', 'technique')->sum('montant');
+    }
+
+    public function getTotalPayeLogistiqueAttribute(): float
+    {
+        return $this->paiements()->where('paiement_type', 'logistique')->sum('montant');
+    }
 
     // ════════════════════════════════════════════════════════════
     // ÉTAPES
@@ -137,38 +250,4 @@ public function getNomAvecCiviliteAttribute(): string
             'morcellement'        => 4,
         ];
     }
-
-    // ✅ Relations avec les paiements
-public function paiements()
-{
-    return $this->hasMany(BeneficiairePaiement::class, 'beneficiaire_id');
-}
-
-public function paiementsTechniques()
-{
-    return $this->hasMany(PaiementTechnique::class, 'beneficiaire_id');
-}
-
-public function paiementsLogistiques()
-{
-    return $this->hasMany(PaiementLogistique::class, 'beneficiaire_id');
-}
-
-// ✅ Total payé par ce bénéficiaire (tous types)
-public function getTotalPayeAttribute(): float
-{
-    return $this->paiements()->sum('montant');
-}
-
-// ✅ Total payé par type
-public function getTotalPayeTechniqueAttribute(): float
-{
-    return $this->paiements()->where('paiement_type', 'technique')->sum('montant');
-}
-
-public function getTotalPayeLogistiqueAttribute(): float
-{
-    return $this->paiements()->where('paiement_type', 'logistique')->sum('montant');
-}
-
 }

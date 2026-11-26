@@ -20,17 +20,15 @@ use Illuminate\Support\Facades\Storage;
 
 class RapportController extends Controller
 {
-
-private const COLONNES_EXCLUES_PDF = [
-        'statut_dossier',
+    private const COLONNES_EXCLUES_PDF = [
         'commercial',
         'facilitateur',
         'chauffeur',
         'agent',
         'grand_site',
         'progression',
-        'grand_site_dossier',   
-    'telephone',  
+        'grand_site_dossier',
+        'telephone',
     ];
 
     private function getOptions(): array
@@ -40,21 +38,26 @@ private const COLONNES_EXCLUES_PDF = [
             'sites'       => Site::with('grandSite')->orderBy('name')->get(),
             'tfs'         => Tf::with('site')->orderBy('title')->get(),
             'clients'     => Client::orderBy('name')->get(['id','name','phone']),
+
+            'etapes' => [
+                'implantation_prevue' => '📍 Implantation prévue',
+                'deja_implante'       => '✅ Déjà implanté',
+                'dossier_technique'   => '📁 Dossier technique',
+                'morcellement'        => '✂️ Morcellement',
+                'non_commence'        => '⭕ Non commencé',
+            ],
+
             'directions'  => [
-    'baffoussam'         => 'Baffoussam',
-    'bagante'            => 'Bagante',
-    'dschang'            => 'Dschang',
-    'direction_generale' => 'Direction Générale',
-],
-            'statuts'     => ['none', 'en_cours', 'complet'],
+                'baffoussam'         => 'Baffoussam',
+                'bagante'            => 'Bagante',
+                'dschang'            => 'Dschang',
+                'direction_generale' => 'Direction Générale',
+            ],
 
-            // ═══════════════════════════════════════════════════════════════
-            // ✅ COLONNES (informations client en premier)
-            // ═══════════════════════════════════════════════════════════════
-            'colonnes'    => [
-
-                // 👤 1. INFORMATIONS PERSONNELLES DU CLIENT
+            'colonnes' => [
+                // 👤 1. INFORMATIONS PERSONNELLES
                 'client'             => 'Client',
+                'beneficiaire'       => 'Bénéficiaire',
                 'telephone'          => 'Téléphone',
                 'sexe'               => 'Sexe',
 
@@ -63,7 +66,7 @@ private const COLONNES_EXCLUES_PDF = [
                 'grand_site_dossier' => 'GS souhaité',
                 'superficie'         => 'Superficie m²',
                 'direction'          => 'Direction',
-                'statut_dossier'     => 'Statut Dossier',
+                'statut_dossier'     => 'Étape Bénéf.',
 
                 // 👥 3. ACTEURS
                 'commercial'         => 'Commercial',
@@ -88,12 +91,13 @@ private const COLONNES_EXCLUES_PDF = [
                 'paye_logistique'    => 'Payé Logistique',
                 'paye_morcellement'  => 'Payé Morcellement',
                 'total_paye'         => 'Total Payé',
-                'paiement_periode'   => '💵 Paiement période',   // ✅ NOUVELLE COLONNE
+                'paiement_periode'   => 'Paiement période',
                 'total_reste'        => 'Total Reste',
                 'progression'        => 'Progression',
 
                 // 📅 6. DATES
-                'date_implantation'  => 'Date Implantation',
+                'date_implantation'  => 'Date Impl. Prévue',
+                'date_deja_implante' => 'Date Déjà Implanté',   // ✅ NOUVEAU
                 'date_dossier_tech'  => 'Date Dossier Tech.',
                 'date_morcellement'  => 'Date Morcellement',
             ],
@@ -113,6 +117,7 @@ private const COLONNES_EXCLUES_PDF = [
             'paiementsTechniques',
             'paiementsMorcellements',
             'paiementsLogistiques',
+            'beneficiaires',
             'affectations.grandSite',
             'affectations.bloc',
             'affectations.lot',
@@ -150,28 +155,34 @@ private const COLONNES_EXCLUES_PDF = [
         }
 
         // ── Filtre DIRECTION ──
-if ($request->filled('directions') && is_array($request->directions) && count($request->directions) > 0) {
-    $query->whereIn('direction', $request->directions);
-}
+        if ($request->filled('directions') && is_array($request->directions) && count($request->directions) > 0) {
+            $query->whereIn('direction', $request->directions);
+        }
 
-        // ── Filtre statut dossier ──
-        if ($request->filled('statuts_dossier') && is_array($request->statuts_dossier) && count($request->statuts_dossier) > 0) {
-            $query->where(function($q) use ($request) {
-                if (in_array('none', $request->statuts_dossier)) {
-                    $q->orWhereNull('etape_actuelle');
-                }
-                if (in_array('en_cours', $request->statuts_dossier)) {
-                    $q->orWhereIn('etape_actuelle', [
-                        'implantation_prevue', 'deja_implante', 'dossier_technique'
-                    ]);
-                }
-                if (in_array('complet', $request->statuts_dossier)) {
-                    $q->orWhere('etape_actuelle', 'morcellement');
-                }
+        // ── Filtre étape bénéficiaire ──
+        if ($request->filled('etapes') && is_array($request->etapes) && count($request->etapes) > 0) {
+            $query->whereHas('beneficiaires', function($q) use ($request) {
+                $q->where(function($sub) use ($request) {
+                    if (in_array('implantation_prevue', $request->etapes)) {
+                        $sub->orWhere('etape_actuelle', 'implantation_prevue');
+                    }
+                    if (in_array('deja_implante', $request->etapes)) {
+                        $sub->orWhere('etape_actuelle', 'deja_implante');
+                    }
+                    if (in_array('dossier_technique', $request->etapes)) {
+                        $sub->orWhere('etape_actuelle', 'dossier_technique');
+                    }
+                    if (in_array('morcellement', $request->etapes)) {
+                        $sub->orWhere('etape_actuelle', 'morcellement');
+                    }
+                    if (in_array('non_commence', $request->etapes)) {
+                        $sub->orWhereNull('etape_actuelle');
+                    }
+                });
             });
         }
 
-        // ── Filtre date début ──
+        // ── Filtre PÉRIODE PAIEMENTS (existant, inchangé) ──
         if ($request->filled('date_debut')) {
             $query->where(function($q) use ($request) {
                 $q->whereHas('paiements',             fn($q2) => $q2->where('date_paiement', '>=', $request->date_debut))
@@ -180,8 +191,6 @@ if ($request->filled('directions') && is_array($request->directions) && count($r
                   ->orWhereHas('paiementsLogistiques',   fn($q2) => $q2->where('date_paiement', '>=', $request->date_debut));
             });
         }
-
-        // ── Filtre date fin ──
         if ($request->filled('date_fin')) {
             $query->where(function($q) use ($request) {
                 $q->whereHas('paiements',             fn($q2) => $q2->where('date_paiement', '<=', $request->date_fin))
@@ -191,29 +200,60 @@ if ($request->filled('directions') && is_array($request->directions) && count($r
             });
         }
 
+        // ✅ NOUVEAU : Filtre PÉRIODE ÉTAPE BÉNÉFICIAIRE (toutes les étapes)
+        if ($request->filled('etape_debut') || $request->filled('etape_fin')) {
+            $dateDebutEtape = $request->filled('etape_debut') ? $request->etape_debut : null;
+            $dateFinEtape   = $request->filled('etape_fin')   ? $request->etape_fin   : null;
+
+            $query->whereHas('beneficiaires', function ($q) use ($dateDebutEtape, $dateFinEtape) {
+                $q->where(function ($sub) use ($dateDebutEtape, $dateFinEtape) {
+
+                    // Implantation prévue
+                    $sub->orWhere(function ($x) use ($dateDebutEtape, $dateFinEtape) {
+                        $x->whereNotNull('implantation_prevue');
+                        if ($dateDebutEtape) $x->whereDate('implantation_prevue', '>=', $dateDebutEtape);
+                        if ($dateFinEtape)   $x->whereDate('implantation_prevue', '<=', $dateFinEtape);
+                    });
+
+                    // Déjà implanté
+                    $sub->orWhere(function ($x) use ($dateDebutEtape, $dateFinEtape) {
+                        $x->whereNotNull('deja_implante');
+                        if ($dateDebutEtape) $x->whereDate('deja_implante', '>=', $dateDebutEtape);
+                        if ($dateFinEtape)   $x->whereDate('deja_implante', '<=', $dateFinEtape);
+                    });
+
+                    // Dossier technique
+                    $sub->orWhere(function ($x) use ($dateDebutEtape, $dateFinEtape) {
+                        $x->whereNotNull('dossier_technique');
+                        if ($dateDebutEtape) $x->whereDate('dossier_technique', '>=', $dateDebutEtape);
+                        if ($dateFinEtape)   $x->whereDate('dossier_technique', '<=', $dateFinEtape);
+                    });
+
+                    // Morcellement
+                    $sub->orWhere(function ($x) use ($dateDebutEtape, $dateFinEtape) {
+                        $x->whereNotNull('morcellement');
+                        if ($dateDebutEtape) $x->whereDate('morcellement', '>=', $dateDebutEtape);
+                        if ($dateFinEtape)   $x->whereDate('morcellement', '<=', $dateFinEtape);
+                    });
+                });
+            });
+        }
+
         return $query->orderByDesc('created_at')->get();
     }
 
-    // =============================================
-    // ✅ PAIEMENTS SUR LA PÉRIODE DEMANDÉE
-    // Retourne : [ dossier_id => total_paye_periode ]
-    // =============================================
     private function getPaiementsPeriode(Request $request, $dossiers): array
     {
         $dateDebut = $request->filled('date_debut') ? $request->date_debut : null;
         $dateFin   = $request->filled('date_fin')   ? $request->date_fin   : null;
 
-        // Aucune période → aucun calcul
-        if (!$dateDebut && !$dateFin) {
-            return [];
-        }
+        if (!$dateDebut && !$dateFin) return [];
 
         $dossierIds = $dossiers->pluck('id')->toArray();
         if (empty($dossierIds)) return [];
 
         $totaux = array_fill_keys($dossierIds, 0);
 
-        // ✅ Liste des modèles de paiement à interroger
         $modeles = [
             PaiementDossier::class,
             PaiementTechnique::class,
@@ -238,10 +278,6 @@ if ($request->filled('directions') && is_array($request->directions) && count($r
         return $totaux;
     }
 
-    // =============================================
-    // ✅ DÉTAIL DES PAIEMENTS SUR LA PÉRIODE
-    // Retourne : [ dossier_id => [ ['montant' => x, 'date' => y, 'type' => z], ... ] ]
-    // =============================================
     private function getDetailsPaiementsPeriode(Request $request, $dossiers): array
     {
         $dateDebut = $request->filled('date_debut') ? $request->date_debut : null;
@@ -281,9 +317,6 @@ if ($request->filled('directions') && is_array($request->directions) && count($r
         return $details;
     }
 
-    // =============================================
-    // CALCUL DES TOTAUX RÉELS
-    // =============================================
     private function getTotaux($dossiers, array $paiementsPeriode = []): array
     {
         $totalPrixSuperficie = 0;
@@ -337,8 +370,6 @@ if ($request->filled('directions') && is_array($request->directions) && count($r
             'total_paye'               => $totalPaye,
             'total_reste'              => max(0, $totalPrix - $totalPaye),
             'avg_progression'          => $totalPrix > 0 ? round(($totalPaye / $totalPrix) * 100) : 0,
-
-            // ✅ NOUVEAU : total payé sur la période
             'paiement_periode_total'   => array_sum($paiementsPeriode),
         ];
     }
@@ -350,13 +381,12 @@ if ($request->filled('directions') && is_array($request->directions) && count($r
         $colonnesChoisies = $request->colonnes ?? array_keys($colonnes);
 
         if (($request->filled('date_debut') || $request->filled('date_fin'))
-    && !in_array('paiement_periode', $colonnesChoisies)) {
-    $colonnesChoisies[] = 'paiement_periode';
-}
+            && !in_array('paiement_periode', $colonnesChoisies)) {
+            $colonnesChoisies[] = 'paiement_periode';
+        }
 
         $dossiers         = $this->getDossiers($request);
 
-        // ✅ Calculs période
         $paiementsPeriode         = $this->getPaiementsPeriode($request, $dossiers);
         $detailsPaiementsPeriode  = $this->getDetailsPaiementsPeriode($request, $dossiers);
 
@@ -370,50 +400,49 @@ if ($request->filled('directions') && is_array($request->directions) && count($r
     }
 
     public function sauvegarder(Request $request)
-{
-    $request->validate([
-        'titre'       => 'required|string|max:255',
-        'description' => 'nullable|string',
-    ]);
+    {
+        $request->validate([
+            'titre'       => 'required|string|max:255',
+            'description' => 'nullable|string',
+        ]);
 
-    $dossiers                = $this->getDossiers($request);
-    $paiementsPeriode        = $this->getPaiementsPeriode($request, $dossiers);
-    $detailsPaiementsPeriode = $this->getDetailsPaiementsPeriode($request, $dossiers);
-    $totaux                  = $this->getTotaux($dossiers, $paiementsPeriode);
-    $colonnesChoisies        = $request->colonnes ?? array_keys($this->getOptions()['colonnes']);
-    $rapport_titre           = $request->titre;
-    $rapport_description     = $request->description ?? '';
+        $dossiers                = $this->getDossiers($request);
+        $paiementsPeriode        = $this->getPaiementsPeriode($request, $dossiers);
+        $detailsPaiementsPeriode = $this->getDetailsPaiementsPeriode($request, $dossiers);
+        $totaux                  = $this->getTotaux($dossiers, $paiementsPeriode);
+        $colonnesChoisies        = $request->colonnes ?? array_keys($this->getOptions()['colonnes']);
+        $rapport_titre           = $request->titre;
+        $rapport_description     = $request->description ?? '';
 
-    // ✅ Filtrer les colonnes pour le PDF
-    $colonnesPdf = array_values(array_diff($colonnesChoisies, self::COLONNES_EXCLUES_PDF));
+        $colonnesPdf = array_values(array_diff($colonnesChoisies, self::COLONNES_EXCLUES_PDF));
 
-    // ✅ Format dynamique
-    $nbColonnes = count($colonnesPdf);
-    $format     = $nbColonnes > 15 ? 'a3' : 'a4';
+        $nbColonnes = count($colonnesPdf);
+        $format     = $nbColonnes > 15 ? 'a3' : 'a4';
 
-    $pdf = Pdf::loadView('admin.rapport.pdf', [
-        'dossiers'                => $dossiers,
-        'totaux'                  => $totaux,
-        'rapport_titre'           => $rapport_titre,
-        'rapport_description'     => $rapport_description,
-        'paiementsPeriode'        => $paiementsPeriode,
-        'detailsPaiementsPeriode' => $detailsPaiementsPeriode,
-        'colonnesChoisies'        => $colonnesPdf,   // ✅ version filtrée
-    ])->setPaper($format, 'landscape')->setOptions(['defaultFont' => 'sans-serif']);
+        $pdf = Pdf::loadView('admin.rapport.pdf', [
+            'dossiers'                => $dossiers,
+            'totaux'                  => $totaux,
+            'rapport_titre'           => $rapport_titre,
+            'rapport_description'     => $rapport_description,
+            'paiementsPeriode'        => $paiementsPeriode,
+            'detailsPaiementsPeriode' => $detailsPaiementsPeriode,
+            'colonnesChoisies'        => $colonnesPdf,
+            'colonnes'                => $this->getOptions()['colonnes'],
+        ])->setPaper($format, 'landscape')->setOptions(['defaultFont' => 'sans-serif']);
 
-    $filename = 'rapport_' . now()->format('Y-m-d_His') . '.pdf';
-    $path     = 'rapports/' . $filename;
-    Storage::disk('public')->put($path, $pdf->output());
+        $filename = 'rapport_' . now()->format('Y-m-d_His') . '.pdf';
+        $path     = 'rapports/' . $filename;
+        Storage::disk('public')->put($path, $pdf->output());
 
-    Rapport::create([
-        'titre'       => $request->titre,
-        'description' => $request->description,
-        'filtres'     => $request->except(['_token', 'titre', 'description']),
-        'fichier_pdf' => $path,
-    ]);
+        Rapport::create([
+            'titre'       => $request->titre,
+            'description' => $request->description,
+            'filtres'     => $request->except(['_token', 'titre', 'description']),
+            'fichier_pdf' => $path,
+        ]);
 
-    return redirect()->route('rapport.liste')->with('success', 'Rapport sauvegardé');
-}
+        return redirect()->route('rapport.liste')->with('success', 'Rapport sauvegardé');
+    }
 
     public function liste()
     {
@@ -430,44 +459,41 @@ if ($request->filled('directions') && is_array($request->directions) && count($r
     }
 
     public function export(Request $request)
-{
-    $dossiers                = $this->getDossiers($request);
-    $paiementsPeriode        = $this->getPaiementsPeriode($request, $dossiers);
-    $detailsPaiementsPeriode = $this->getDetailsPaiementsPeriode($request, $dossiers);
-    $totaux                  = $this->getTotaux($dossiers, $paiementsPeriode);
-    $colonnesChoisies        = $request->colonnes ?? array_keys($this->getOptions()['colonnes']);
-    $type                    = $request->get('type', 'pdf');
-    $rapport_titre           = $request->titre ?? 'Rapport EDEN GROUP';
-    $rapport_description     = $request->description ?? '';
+    {
+        $dossiers                = $this->getDossiers($request);
+        $paiementsPeriode        = $this->getPaiementsPeriode($request, $dossiers);
+        $detailsPaiementsPeriode = $this->getDetailsPaiementsPeriode($request, $dossiers);
+        $totaux                  = $this->getTotaux($dossiers, $paiementsPeriode);
+        $colonnesChoisies        = $request->colonnes ?? array_keys($this->getOptions()['colonnes']);
+        $type                    = $request->get('type', 'pdf');
+        $rapport_titre           = $request->titre ?? 'Rapport EDEN GROUP';
+        $rapport_description     = $request->description ?? '';
 
-    if ($type === 'pdf') {
-        // ✅ Filtrer les colonnes pour le PDF
-        $colonnesPdf = array_values(array_diff($colonnesChoisies, self::COLONNES_EXCLUES_PDF));
+        if ($type === 'pdf') {
+            $colonnesPdf = array_values(array_diff($colonnesChoisies, self::COLONNES_EXCLUES_PDF));
 
-        // ✅ Format dynamique
-        $nbColonnes = count($colonnesPdf);
-        $format     = $nbColonnes > 15 ? 'a3' : 'a4';
+            $nbColonnes = count($colonnesPdf);
+            $format     = $nbColonnes > 15 ? 'a3' : 'a4';
 
-        $pdf = Pdf::loadView('admin.rapport.pdf', [
-            'dossiers'                => $dossiers,
-            'totaux'                  => $totaux,
-            'rapport_titre'           => $rapport_titre,
-            'rapport_description'     => $rapport_description,
-            'paiementsPeriode'        => $paiementsPeriode,
-            'detailsPaiementsPeriode' => $detailsPaiementsPeriode,
-            'colonnesChoisies'        => $colonnesPdf,   // ✅ version filtrée
-        ])->setPaper($format, 'landscape')->setOptions(['defaultFont' => 'sans-serif']);
+            $pdf = Pdf::loadView('admin.rapport.pdf', [
+                'dossiers'                => $dossiers,
+                'totaux'                  => $totaux,
+                'rapport_titre'           => $rapport_titre,
+                'rapport_description'     => $rapport_description,
+                'paiementsPeriode'        => $paiementsPeriode,
+                'detailsPaiementsPeriode' => $detailsPaiementsPeriode,
+                'colonnesChoisies'        => $colonnesPdf,
+                'colonnes'                => $this->getOptions()['colonnes'],
+            ])->setPaper($format, 'landscape')->setOptions(['defaultFont' => 'sans-serif']);
 
-        return $pdf->download('rapport_' . now()->format('Y-m-d') . '.pdf');
+            return $pdf->download('rapport_' . now()->format('Y-m-d') . '.pdf');
+        }
+
+        if ($type === 'excel') {
+            return $this->exportCsv($dossiers, $totaux, $colonnesChoisies, $paiementsPeriode);
+        }
     }
 
-    if ($type === 'excel') {
-        return $this->exportCsv($dossiers, $totaux, $colonnesChoisies, $paiementsPeriode);
-    }
-}
-    // =============================================
-    // EXPORT CSV AVEC VRAIES DONNÉES
-    // =============================================
     private function exportCsv($dossiers, $totaux, $colonnesChoisies, array $paiementsPeriode = [])
     {
         $allColonnes = $this->getOptions()['colonnes'];
@@ -495,54 +521,121 @@ if ($request->filled('directions') && is_array($request->directions) && count($r
 
                 $payePeriode      = $paiementsPeriode[$d->id] ?? 0;
 
-                $affectations = $d->affectations;
-                $lots = $affectations->filter(fn($a) => $a->lot)
-                                     ->map(fn($a) => strtoupper($a->lot->numero))
-                                     ->implode(', ');
+                $benefs = $d->beneficiaires ?? collect();
 
-                $row = [];
-                foreach ($colonnesChoisies as $col) {
-                    $row[] = match($col) {
-                        'grand_site'         => $affectations->pluck('grandSite.nom')->filter()->unique()->implode(', ') ?: '-',
-                        'site'               => $affectations->pluck('grandSite.nom')->filter()->unique()->implode(', ') ?: '-',
-                        'tf'                 => $affectations->pluck('bloc.tf.title')->filter()->unique()->implode(', ') ?: '-',
-                        'bloc'               => $affectations->pluck('bloc.code')->filter()->unique()->implode(', ') ?: '-',
-                        'lot'                => $lots ?: 'Sans lot',
-                        'client'             => $d->client?->name ?? '-',
-                        'telephone'          => $d->client?->phone ?? '-',
-                        'sexe'               => match($d->client?->sexe) {
-                            'masculin' => 'Masculin',
-                            'feminin'  => 'Féminin',
-                            default    => '-'
-                        },
-                        'commercial'         => $d->commercial?->name ?? '-',
-                        'facilitateur'       => $d->facilitateur?->nom ?? '-',
-                        'chauffeur'          => $d->conducteur?->nom ?? '-',
-                        'agent'              => $d->agentCommercial?->nom ?? '-',
-                        'direction'          => $d->direction ?? '-',
-                        'grand_site_dossier' => $d->grandSite?->nom ?? '-',
-                        'superficie'         => $d->superficie_voulue ?? 0,
-                        'prix_superficie'    => $prixSuperficie,
-                        'prix_technique'     => $prixTechnique,
-                        'prix_logistique'    => $prixLogistique,
-                        'prix_morcellement'  => $prixMorcellement,
-                        'paye_superficie'    => $payeSuperficie,
-                        'paye_technique'     => $payeTechnique,
-                        'paye_logistique'    => $payeLogistique,
-                        'paye_morcellement'  => $payeMorcellement,
-                        'total_paye'         => $totalPaye,
-                        'paiement_periode'   => $payePeriode,        // ✅
-                        'total_reste'        => $totalReste,
-                        'progression'        => $progression . '%',
-                        'date_implantation'  => $d->date_implantation_prevue?->format('d/m/Y') ?? '-',
-                        'date_dossier_tech'  => $d->date_dossier_technique?->format('d/m/Y') ?? '-',
-                        'date_morcellement'  => $d->date_morcellement?->format('d/m/Y') ?? '-',
-                        'statut_dossier'     => $d->etape_actuelle ?? 'none',
-                        'nom_dossier'        => $d->nom_dossier ?? '-',
-                        default              => '-',
-                    };
+                if ($benefs->isEmpty()) {
+                    $row = [];
+                    foreach ($colonnesChoisies as $col) {
+                        $row[] = match($col) {
+                            'client'             => $d->client?->name ?? '-',
+                            'beneficiaire'       => '— Aucun bénéficiaire —',
+                            'telephone'          => $d->client?->phone ?? '-',
+                            'sexe'               => match($d->client?->sexe) {
+                                'masculin' => 'Masculin',
+                                'feminin'  => 'Féminin',
+                                default    => '-'
+                            },
+                            'commercial'         => $d->commercial?->name ?? '-',
+                            'facilitateur'       => $d->facilitateur?->nom ?? '-',
+                            'chauffeur'          => $d->conducteur?->nom ?? '-',
+                            'agent'              => $d->agentCommercial?->nom ?? '-',
+                            'direction'          => $d->direction ?? '-',
+                            'grand_site_dossier' => $d->grandSite?->nom ?? '-',
+                            'superficie'         => $d->superficie_voulue ?? 0,
+                            'prix_superficie'    => $prixSuperficie,
+                            'prix_technique'     => $prixTechnique,
+                            'prix_logistique'    => $prixLogistique,
+                            'prix_morcellement'  => $prixMorcellement,
+                            'paye_superficie'    => $payeSuperficie,
+                            'paye_technique'     => $payeTechnique,
+                            'paye_logistique'    => $payeLogistique,
+                            'paye_morcellement'  => $payeMorcellement,
+                            'total_paye'         => $totalPaye,
+                            'paiement_periode'   => $payePeriode,
+                            'total_reste'        => $totalReste,
+                            'progression'        => $progression . '%',
+                            'date_implantation'  => '-',
+                            'date_deja_implante' => '-',
+                            'date_dossier_tech'  => '-',
+                            'date_morcellement'  => '-',
+                            'statut_dossier'     => 'Aucun bénéficiaire',
+                            'nom_dossier'        => $d->nom_dossier ?? '-',
+                            'grand_site'         => '-',
+                            'site'               => '-',
+                            'tf'                 => '-',
+                            'bloc'               => '-',
+                            'lot'                => '-',
+                            default              => '-',
+                        };
+                    }
+                    fputcsv($file, $row, ';');
+                    continue;
                 }
-                fputcsv($file, $row, ';');
+
+                foreach ($benefs as $benef) {
+                    $benefAffs = $benef->affectations()
+                        ->with(['lot', 'bloc', 'grandSite', 'tf', 'site'])
+                        ->where('statut', 'actif')
+                        ->get();
+
+                    $etapeLabel = match($benef->etape_actuelle) {
+                        'implantation_prevue' => 'Implantation prévue',
+                        'deja_implante'       => 'Déjà implanté',
+                        'dossier_technique'   => 'Dossier technique',
+                        'morcellement'        => 'Morcellement',
+                        default               => 'Non commencé',
+                    };
+
+                    $lots = $benefAffs->filter(fn($a) => $a->lot)
+                                      ->map(fn($a) => strtoupper($a->lot->numero))
+                                      ->implode(', ');
+
+                    $row = [];
+                    foreach ($colonnesChoisies as $col) {
+                        $row[] = match($col) {
+                            'grand_site'         => $benefAffs->pluck('grandSite.nom')->filter()->unique()->implode(', ') ?: '-',
+                            'site'               => $benefAffs->pluck('site.name')->filter()->unique()->implode(', ') ?: '-',
+                            'tf'                 => $benefAffs->pluck('tf.title')->filter()->unique()->implode(', ') ?: '-',
+                            'bloc'               => $benefAffs->pluck('bloc.code')->filter()->unique()->implode(', ') ?: '-',
+                            'lot'                => $lots ?: 'Sans lot',
+                            'client'             => $d->client?->name ?? '-',
+                            'beneficiaire'       => $benef->nom_avec_civilite ?? $benef->nom ?? '-',
+                            'telephone'          => $benef->telephone ?? $d->client?->phone ?? '-',
+                            'sexe'               => match($benef->sexe ?? $d->client?->sexe) {
+                                'masculin' => 'Masculin',
+                                'feminin'  => 'Féminin',
+                                default    => '-'
+                            },
+                            'commercial'         => $d->commercial?->name ?? '-',
+                            'facilitateur'       => $d->facilitateur?->nom ?? '-',
+                            'chauffeur'          => $d->conducteur?->nom ?? '-',
+                            'agent'              => $d->agentCommercial?->nom ?? '-',
+                            'direction'          => $d->direction ?? '-',
+                            'grand_site_dossier' => $d->grandSite?->nom ?? '-',
+                            'superficie'         => $d->superficie_voulue ?? 0,
+                            'nom_dossier'        => $d->nom_dossier ?? '-',
+                            'statut_dossier'     => $etapeLabel,
+                            'prix_superficie'    => $prixSuperficie,
+                            'prix_technique'     => $prixTechnique,
+                            'prix_logistique'    => $prixLogistique,
+                            'prix_morcellement'  => $prixMorcellement,
+                            'paye_superficie'    => $payeSuperficie,
+                            'paye_technique'     => $payeTechnique,
+                            'paye_logistique'    => $payeLogistique,
+                            'paye_morcellement'  => $payeMorcellement,
+                            'total_paye'         => $totalPaye,
+                            'paiement_periode'   => $payePeriode,
+                            'total_reste'        => $totalReste,
+                            'progression'        => $progression . '%',
+                            'date_implantation'  => $benef->implantation_prevue?->format('d/m/Y') ?? '-',
+                            'date_deja_implante' => $benef->deja_implante?->format('d/m/Y') ?? '-',   // ✅
+                            'date_dossier_tech'  => $benef->dossier_technique?->format('d/m/Y') ?? '-',
+                            'date_morcellement'  => $benef->morcellement?->format('d/m/Y') ?? '-',
+                            default              => '-',
+                        };
+                    }
+                    fputcsv($file, $row, ';');
+                }
             }
             fclose($file);
         };

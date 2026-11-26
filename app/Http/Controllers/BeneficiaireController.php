@@ -18,163 +18,188 @@ class BeneficiaireController extends Controller
 // STORE — Ajouter un bénéficiaire (avec lots pré-sélectionnés)
 // ════════════════════════════════════════════════════════════
 public function store(Request $request, DossierClient $dossier)
-{
-    try {
-        $request->validate([
-            'nom'                  => 'required|string|max:255',
-            'telephone'            => 'nullable|string|max:50',
-            'sexe'      => 'nullable|in:masculin,feminin', 
-            'cni'                  => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:10240',
-            'notes'                => 'nullable|string|max:1000',
-            'client_id'            => 'nullable|exists:clients,id',
-            'lot_ids'              => 'nullable|array',
-            'lot_ids.*'            => 'nullable|exists:lots_affectation,id',
-            'date_affectation'     => 'nullable|date',
-        ]);
+    {
+        try {
+            $request->validate([
+                'nom'              => 'required|string|max:255',
+                'telephone'        => 'nullable|string|max:50',
+                'sexe'             => 'nullable|in:masculin,feminin',
+                'cni'              => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:10240',
+                'notes'            => 'nullable|string|max:1000',
+                'client_id'        => 'nullable|exists:clients,id',
+                'lot_ids'          => 'nullable|array',
+                'lot_ids.*'        => 'nullable|exists:lots_affectation,id',
+                'date_affectation' => 'nullable|date',
+            ]);
 
-        // ✅ Vérification client
-        $clientId = $request->client_id;
-        if ($clientId && $clientId != $dossier->client_id) {
-            return response()->json([
-                'success' => false,
-                'message' => '❌ Le client sélectionné n\'est pas le propriétaire de ce dossier.',
-            ], 422);
-        }
-
-        // ✅ Récupérer les lots AVEC LES RELATIONS (grandSite, site, tf, bloc)
-        $lotIds = $request->lot_ids ?? [];
-        $lots = !empty($lotIds)
-            ? LotAffectation::with(['grandSite', 'site', 'tf', 'bloc'])->whereIn('id', $lotIds)->get()
-            : collect();
-
-        // ✅ On ne bloque PLUS sur la superficie — on autorise le dépassement
-        $superficieTotale = 0;
-        if ($lots->isNotEmpty()) {
-            $lotsIndisponibles = $lots->where('disponible', false);
-            if ($lotsIndisponibles->isNotEmpty()) {
-                $noms = $lotsIndisponibles->pluck('numero')->implode(', ');
+            // ✅ Vérification client
+            $clientId = $request->client_id;
+            if ($clientId && $clientId != $dossier->client_id) {
                 return response()->json([
                     'success' => false,
-                    'message' => "❌ Les lots suivants ne sont pas disponibles : {$noms}",
+                    'message' => '❌ Le client sélectionné n\'est pas le propriétaire de ce dossier.',
                 ], 422);
             }
 
-            $superficieTotale = $lots->sum('superficie');
-        }
+            // ✅ Déterminer si le bénéficiaire EST le porteur du dossier
+            $estPorteur = $clientId && ((int) $clientId === (int) $dossier->client_id);
 
-        // ✅ Upload CNI — DÉSORMAIS OPTIONNELLE
-        $cniPath = null;
-        if ($request->hasFile('cni') && $request->file('cni')->isValid()) {
-            try {
-                $cniPath = $request->file('cni')->store('beneficiaires/cni', 'public');
-                Log::info('✅ CNI uploadée', ['path' => $cniPath]);
-            } catch (\Exception $e) {
-                Log::warning('⚠️ Échec upload CNI (ignoré)', ['error' => $e->getMessage()]);
-                $cniPath = null;
+            // ✅ Récupérer les lots AVEC LES RELATIONS (grandSite, site, tf, bloc)
+            $lotIds = $request->lot_ids ?? [];
+            $lots = !empty($lotIds)
+                ? LotAffectation::with(['grandSite', 'site', 'tf', 'bloc'])->whereIn('id', $lotIds)->get()
+                : collect();
+
+            // ✅ Vérification disponibilité des lots
+            if ($lots->isNotEmpty()) {
+                $lotsIndisponibles = $lots->where('disponible', false);
+                if ($lotsIndisponibles->isNotEmpty()) {
+                    $noms = $lotsIndisponibles->pluck('numero')->implode(', ');
+                    return response()->json([
+                        'success' => false,
+                        'message' => "❌ Les lots suivants ne sont pas disponibles : {$noms}",
+                    ], 422);
+                }
             }
-        }
 
-        // ✅ Créer le bénéficiaire
-        $beneficiaire = Beneficiaire::create([
-            'dossier_client_id'    => $dossier->id,
-            'client_id'            => $clientId,
-            'nom'                  => $request->nom,
-            'sexe'      => $request->sexe, 
-            'telephone'            => $request->telephone,
-            'cni_path'             => $cniPath,
-            'lots_texte'           => $lots->pluck('numero')->implode(', ') ?: null,
-            'superficie_attribuee' => $superficieTotale,
-            'notes'                => $request->notes,
-        ]);
+            // ═══════════════════════════════════════════════════════════
+            // ✅ CALCUL DE LA SUPERFICIE ATTRIBUÉE (règle métier)
+            // ═══════════════════════════════════════════════════════════
+            // Cas 1 : des lots sont affectés → superficie = somme des lots
+            //         (valable pour le porteur ET pour les bénéficiaires secondaires)
+            // Cas 2 : porteur du dossier SANS lot → superficie = celle du dossier
+            // Cas 3 : bénéficiaire secondaire SANS lot → 0
+            // ═══════════════════════════════════════════════════════════
+            if ($lots->isNotEmpty()) {
+                $superficieTotale = (float) $lots->sum('superficie');
+            } elseif ($estPorteur) {
+                $superficieTotale = (float) ($dossier->superficie_dossier ?? 0);
+            } else {
+                $superficieTotale = 0;
+            }
 
-        // ✅ Créer les affectations
-        $dateAffectation = $request->date_affectation ?? now()->format('Y-m-d');
-        $lotsAffectes = [];
+            // ✅ Upload CNI — OPTIONNELLE
+            $cniPath = null;
+            if ($request->hasFile('cni') && $request->file('cni')->isValid()) {
+                try {
+                    $cniPath = $request->file('cni')->store('beneficiaires/cni', 'public');
+                    Log::info('✅ CNI uploadée', ['path' => $cniPath]);
+                } catch (\Exception $e) {
+                    Log::warning('⚠️ Échec upload CNI (ignoré)', ['error' => $e->getMessage()]);
+                    $cniPath = null;
+                }
+            }
 
-        foreach ($lots as $lot) {
-            Affectation::create([
-                'grand_site_id'      => $lot->grand_site_id,
-                'site_id'            => $lot->site_id,
-                'tf_id'              => $lot->tf_id,
-                'bloc_id'            => $lot->bloc_id,
-                'lot_affectation_id' => $lot->id,
-                'client_id'          => $dossier->client_id,
-                'dossier_client_id'  => $dossier->id,
-                'beneficiaire_id'    => $beneficiaire->id,
-                'date_affectation'   => $dateAffectation,
-                'statut'             => 'actif',
-                'notes'              => $request->notes,
+            // ✅ Créer le bénéficiaire
+            $beneficiaire = Beneficiaire::create([
+                'dossier_client_id'    => $dossier->id,
+                'client_id'            => $clientId,
+                'nom'                  => $request->nom,
+                'sexe'                 => $request->sexe,
+                'telephone'            => $request->telephone,
+                'cni_path'             => $cniPath,
+                'lots_texte'           => $lots->pluck('numero')->implode(', ') ?: null,
+                'superficie_attribuee' => $superficieTotale,
+                'notes'                => $request->notes,
             ]);
 
-            $lot->update(['disponible' => false]);
+            // ✅ Créer les affectations (uniquement si des lots ont été sélectionnés)
+            $dateAffectation = $request->date_affectation ?? now()->format('Y-m-d');
+            $lotsAffectes = [];
 
-            // ✅ ENRICHIR avec grand_site, site, tf
-            $lotsAffectes[] = [
-                'lot_id'     => $lot->id,
-                'numero'     => $lot->numero,
-                'bloc'       => $lot->bloc?->code,
-                'grand_site' => $lot->grandSite?->nom,
-                'site'       => $lot->site?->name,
-                'tf'         => $lot->tf?->title,
-                'superficie' => $lot->superficie,
-            ];
+            foreach ($lots as $lot) {
+                Affectation::create([
+                    'grand_site_id'      => $lot->grand_site_id,
+                    'site_id'            => $lot->site_id,
+                    'tf_id'              => $lot->tf_id,
+                    'bloc_id'            => $lot->bloc_id,
+                    'lot_affectation_id' => $lot->id,
+                    'client_id'          => $dossier->client_id,
+                    'dossier_client_id'  => $dossier->id,
+                    'beneficiaire_id'    => $beneficiaire->id,
+                    'date_affectation'   => $dateAffectation,
+                    'statut'             => 'actif',
+                    'notes'              => $request->notes,
+                ]);
+
+                $lot->update(['disponible' => false]);
+
+                // ✅ ENRICHIR avec grand_site, site, tf
+                $lotsAffectes[] = [
+                    'lot_id'     => $lot->id,
+                    'numero'     => $lot->numero,
+                    'bloc'       => $lot->bloc?->code,
+                    'grand_site' => $lot->grandSite?->nom,
+                    'site'       => $lot->site?->name,
+                    'tf'         => $lot->tf?->title,
+                    'superficie' => $lot->superficie,
+                ];
+            }
+
+            // ✅ HISTORIQUE — MESSAGE NATUREL
+            $resume = $this->buildHistoriqueMessage(
+                $beneficiaire,
+                $lotsAffectes,
+                $superficieTotale,
+                $request->notes,
+                $estPorteur
+            );
+
+            HistoriqueService::log(
+                $dossier->id,
+                'ajout_beneficiaire',
+                $resume,
+                'beneficiaire',
+                $beneficiaire->id,
+                null,
+                [
+                    'beneficiaire_nom'    => $beneficiaire->nom,
+                    'est_porteur'         => $estPorteur,
+                    'superficie_totale'   => $superficieTotale,
+                    'lots'                => $lotsAffectes,
+                    'date_affectation'    => $dateAffectation,
+                    'notes'               => $request->notes,
+                ],
+                $beneficiaire->id
+            );
+
+            // ✅ Message de retour
+            if (!empty($lotsAffectes)) {
+                $message = '✅ Bénéficiaire ajouté avec ' . count($lotsAffectes) . ' lot(s).';
+            } elseif ($estPorteur) {
+                $message = '✅ Bénéficiaire (porteur du dossier) ajouté — superficie du dossier attribuée.';
+            } else {
+                $message = '✅ Bénéficiaire ajouté (sans lot).';
+            }
+
+            return response()->json([
+                'success'              => true,
+                'message'              => $message,
+                'beneficiaire'         => $this->formatBeneficiaire($beneficiaire),
+                'est_porteur'          => $estPorteur,
+                'superficie_dossier'   => $dossier->superficie_dossier,
+                'superficie_attribuee' => $dossier->superficie_attribuee,
+                'superficie_restante'  => $dossier->superficie_restante,
+                'pourcentage'          => $dossier->pourcentage_attribue,
+            ]);
+
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur de validation',
+                'errors'  => $e->errors(),
+            ], 422);
+        } catch (\Exception $e) {
+            Log::error('Erreur store beneficiaire: ' . $e->getMessage(), [
+                'trace' => $e->getTraceAsString(),
+            ]);
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+            ], 500);
         }
-
-        // ✅ HISTORIQUE — NOUVEAU MESSAGE NATUREL
-        $resume = $this->buildHistoriqueMessage(
-            $beneficiaire,
-            $lotsAffectes,
-            $superficieTotale,
-            $request->notes
-        );
-
-        HistoriqueService::log(
-            $dossier->id,
-            'ajout_beneficiaire',
-            $resume,
-            'beneficiaire',
-            $beneficiaire->id,
-            null,
-            [
-                'beneficiaire_nom'    => $beneficiaire->nom,
-                'superficie_totale'   => $superficieTotale,
-                'lots'                => $lotsAffectes,
-                'date_affectation'    => $dateAffectation,
-                'notes'               => $request->notes,
-            ],
-            $beneficiaire->id
-        );
-
-        $message = !empty($lotsAffectes)
-            ? '✅ Bénéficiaire ajouté avec ' . count($lotsAffectes) . ' lot(s).'
-            : '✅ Bénéficiaire ajouté (sans lot).';
-
-        return response()->json([
-            'success'              => true,
-            'message'              => $message,
-            'beneficiaire'         => $this->formatBeneficiaire($beneficiaire),
-            'superficie_dossier'   => $dossier->superficie_dossier,
-            'superficie_attribuee' => $dossier->superficie_attribuee,
-            'superficie_restante'  => $dossier->superficie_restante,
-            'pourcentage'          => $dossier->pourcentage_attribue,
-        ]);
-
-    } catch (\Illuminate\Validation\ValidationException $e) {
-        return response()->json([
-            'success' => false,
-            'message' => 'Erreur de validation',
-            'errors'  => $e->errors(),
-        ], 422);
-    } catch (\Exception $e) {
-        Log::error('Erreur store beneficiaire: ' . $e->getMessage(), [
-            'trace' => $e->getTraceAsString(),
-        ]);
-        return response()->json([
-            'success' => false,
-            'message' => $e->getMessage(),
-        ], 500);
     }
-}
+
 
 /**
  * ═══════════════════════════════════════════════════════════════
@@ -182,41 +207,56 @@ public function store(Request $request, DossierClient $dossier)
  * ═══════════════════════════════════════════════════════════════
  */
 private function buildHistoriqueMessage(
-    Beneficiaire $beneficiaire,
-    array $lotsAffectes,
-    float $superficieTotale,
-    ?string $notes
-): string {
-    // Pas de lots
-    if (empty($lotsAffectes)) {
-        return "Ajout du bénéficiaire « {$beneficiaire->nom} » sans aucun lot affecté";
+        Beneficiaire $beneficiaire,
+        array $lotsAffectes,
+        float $superficieTotale,
+        ?string $notes,
+        bool $estPorteur = false
+    ): string {
+        // Pas de lots
+        if (empty($lotsAffectes)) {
+            if ($estPorteur && $superficieTotale > 0) {
+                $supTxt  = HistoriqueService::formatSuperficie($superficieTotale);
+                $noteTxt = HistoriqueService::formatNote($notes);
+
+                $resume = "Ajout du bénéficiaire « {$beneficiaire->nom} » en tant que porteur du dossier, "
+                        . "avec une superficie de {$supTxt}";
+
+                if ($noteTxt) {
+                    $resume .= ", {$noteTxt}";
+                }
+
+                return $resume;
+            }
+
+            return "Ajout du bénéficiaire « {$beneficiaire->nom} » sans aucun lot affecté";
+        }
+
+        $premierLot = $lotsAffectes[0];
+
+        $grandSite = $premierLot['grand_site'] ?? null;
+        $site      = $premierLot['site']       ?? null;
+        $tf        = $premierLot['tf']         ?? null;
+        $bloc      = $premierLot['bloc']       ?? null;
+
+        $nbLots    = count($lotsAffectes);
+        $nbLotsTxt = HistoriqueService::formatNbLots($nbLots);
+        $lieuTxt   = HistoriqueService::formatLieu($grandSite, $site, $tf, $bloc);
+        $lotsTxt   = HistoriqueService::formatLots($lotsAffectes);
+        $supTxt    = HistoriqueService::formatSuperficie($superficieTotale);
+        $noteTxt   = HistoriqueService::formatNote($notes);
+
+        $resume = "Ajout du bénéficiaire « {$beneficiaire->nom} » avec {$nbLotsTxt}, "
+                . "{$lieuTxt}, {$lotsTxt}, pour une superficie "
+                . ($nbLots > 1 ? 'totale ' : '')
+                . "de {$supTxt}";
+
+        if ($noteTxt) {
+            $resume .= ", {$noteTxt}";
+        }
+
+        return $resume;
     }
-
-    $premierLot = $lotsAffectes[0];
-
-    $grandSite = $premierLot['grand_site'] ?? null;
-    $site      = $premierLot['site']       ?? null;
-    $tf        = $premierLot['tf']         ?? null;
-    $bloc      = $premierLot['bloc']       ?? null;
-
-    $nbLots    = count($lotsAffectes);
-    $nbLotsTxt = HistoriqueService::formatNbLots($nbLots);
-    $lieuTxt   = HistoriqueService::formatLieu($grandSite, $site, $tf, $bloc);
-    $lotsTxt   = HistoriqueService::formatLots($lotsAffectes);
-    $supTxt    = HistoriqueService::formatSuperficie($superficieTotale);
-    $noteTxt   = HistoriqueService::formatNote($notes);
-
-    $resume = "Ajout du bénéficiaire « {$beneficiaire->nom} » avec {$nbLotsTxt}, "
-            . "{$lieuTxt}, {$lotsTxt}, pour une superficie "
-            . ($nbLots > 1 ? 'totale ' : '')
-            . "de {$supTxt}";
-
-    if ($noteTxt) {
-        $resume .= ", {$noteTxt}";
-    }
-
-    return $resume;
-}
 
     // ════════════════════════════════════════════════════════════
 // UPDATE — Modifier un bénéficiaire
@@ -637,22 +677,24 @@ public function majEtape(Request $request, Beneficiaire $beneficiaire)
     // HELPERS
     // ════════════════════════════════════════════════════════════
     private function formatBeneficiaire(Beneficiaire $b): array
-    {
-        return [
-            'id'                   => $b->id,
-            'nom'                  => $b->nom,
-            'telephone'            => $b->telephone,
-            'sexe'                 => $b->sexe,  
-            'cni_url'              => $b->cni_url,
-            'cni_path'             => $b->cni_path,
-            'lots_texte'           => $b->lots_texte,
-            'superficie_attribuee' => $b->superficie_attribuee,
-            'superficie_formatee'  => $b->superficie_formatee,
-            'notes'                => $b->notes,
-            'client_id'            => $b->client_id ?? null,
-            'created_at'           => $b->created_at?->format('d/m/Y H:i'),
-        ];
-    }
+{
+    return [
+        'id'                   => $b->id,
+        'nom'                  => $b->nom,
+        'telephone'            => $b->telephone,
+        'sexe'                 => $b->sexe,
+        'cni_url'              => $b->cni_url,
+        'cni_path'             => $b->cni_path,
+        'lots_texte'           => $b->lots_texte,
+        'superficie_attribuee' => $b->superficie_attribuee,
+        'superficie_effective' => $b->superficie_effective,
+        'superficie_formatee'  => $b->superficie_effective_formatee,
+        'est_porteur'          => $b->est_porteur,
+        'notes'                => $b->notes,
+        'client_id'            => $b->client_id ?? null,
+        'created_at'           => $b->created_at?->format('d/m/Y H:i'),
+    ];
+}
 
     private function construireResumeModification(array $avant, array $apres): string
     {

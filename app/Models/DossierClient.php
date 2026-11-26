@@ -106,9 +106,13 @@ class DossierClient extends Model
     }
 
     public function getSuperficieAttribueeAttribute(): float
-    {
-        return (float) $this->beneficiaires()->sum('superficie_attribuee');
-    }
+{
+    // Charge les affectations avec leur lot si pas déjà fait
+    $this->loadMissing('affectations.lot');
+
+    return (float) $this->affectations
+        ->sum(fn($a) => $a->lot?->superficie ?? 0);
+}
 
     public function getSuperficieRestanteAttribute(): float
     {

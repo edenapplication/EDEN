@@ -614,6 +614,9 @@ class SuiviClientController extends Controller
                 'dossiers.beneficiaires.affectations.grandSite',
                 'dossiers.beneficiaires.affectations.bloc',
                 'dossiers.beneficiaires.affectations.lot',
+                'dossiers.beneficiaires.dossier',              // ✅ AJOUT — pour l'accesseur est_porteur
+    'dossiers.beneficiaires.affectations',         // ✅ AJOUT — pour superficie_effective
+    'dossiers.beneficiaires.affectations.lot',     // ✅ AJOUT — pour superficie_affectee_lots
                 'dossiers.historiques.user',
                 'dossiers.affectations.grandSite',
                 'dossiers.affectations.bloc',

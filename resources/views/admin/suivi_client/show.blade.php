@@ -795,21 +795,27 @@
                         </div>
 
                         @php
-                            $benefData = [];
-                            foreach ($beneficiaires as $index => $b) {
-                                $affs = $b->affectations()
-                                    ->with(['lot', 'bloc', 'grandSite'])
-                                    ->where('statut', 'actif')
-                                    ->get();
-                                $supTotale = $affs->sum(fn($aff) => $aff->lot?->superficie ?? 0);
-                                $benefData[] = [
-                                    'index' => $index + 1,
-                                    'benef' => $b,
-                                    'superficie_totale' => $supTotale,
-                                    'affectations' => $affs,
-                                ];
-                            }
-                        @endphp
+    $benefData = [];
+    foreach ($beneficiaires as $index => $b) {
+        $affs = $b->affectations()
+            ->with(['lot', 'bloc', 'grandSite'])
+            ->where('statut', 'actif')
+            ->get();
+
+        // ✅ Utilise l'accesseur superficie_effective qui gère :
+        //    - les lots affectés
+        //    - le fallback "superficie du dossier" pour le porteur sans lot
+        //    - 0 pour les non-porteurs sans lot
+        $supTotale = $b->superficie_effective;
+
+        $benefData[] = [
+            'index' => $index + 1,
+            'benef' => $b,
+            'superficie_totale' => $supTotale,
+            'affectations' => $affs,
+        ];
+    }
+@endphp
 
                         @if(count($benefData) > 0)
 

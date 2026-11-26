@@ -14,7 +14,6 @@ body { font-family:DejaVu Sans, sans-serif; font-size:7.5px; color:#1e293b; }
 .header h1 { font-size:16px; font-weight:bold; margin-bottom:3px; }
 .header p  { font-size:8px; opacity:0.75; }
 
-/* ═══ BANDEAU PÉRIODE ═══ */
 .periode-banner {
     background:linear-gradient(135deg, #dbeafe, #eff6ff);
     border-left:5px solid #0d6efd;
@@ -34,7 +33,6 @@ body { font-family:DejaVu Sans, sans-serif; font-size:7.5px; color:#1e293b; }
     font-size:8px; color:#475569; margin-top:2px;
 }
 
-/* ═══ RECAP ═══ */
 .recap-grid {
     width:100%;
     margin-bottom:12px;
@@ -57,7 +55,6 @@ body { font-family:DejaVu Sans, sans-serif; font-size:7.5px; color:#1e293b; }
 .recap-row .lbl { color:#64748b; }
 .recap-row .val { font-weight:bold; }
 
-/* ═══ TABLE ═══ */
 table.data { width:100%; border-collapse:collapse; }
 thead tr { background:#1e3a5f; color:white; }
 thead th { padding:5px 4px; font-size:7px; font-weight:bold; text-align:left; white-space:nowrap; }
@@ -95,9 +92,6 @@ tfoot td { background:#1e3a5f; color:white; font-weight:bold; padding:6px 4px; f
     </p>
 </div>
 
-{{-- ═══════════════════════════════════════════════════════════════ --}}
-{{-- ✅ BANDEAU PÉRIODE (affiché uniquement si période sélectionnée) --}}
-{{-- ═══════════════════════════════════════════════════════════════ --}}
 @if(request('date_debut') || request('date_fin'))
     @php
         $totalPeriode = array_sum($paiementsPeriode ?? []);
@@ -118,77 +112,35 @@ tfoot td { background:#1e3a5f; color:white; font-weight:bold; padding:6px 4px; f
     </div>
 @endif
 
-{{-- ═══════════════════════════════════════════════════════════════ --}}
-{{-- ✅ RÉCAP PAIEMENTS (4 catégories) --}}
-{{-- ═══════════════════════════════════════════════════════════════ --}}
 <table class="recap-grid">
     <tr>
         <td class="recap-card-superficie">
             <h6 style="color:#0d6efd;">📁 Parcelle</h6>
-            <div class="recap-row">
-                <span class="lbl">Réf.</span>
-                <span class="val">{{ number_format($totaux['prix_superficie_total'],0,',',' ') }}</span>
-            </div>
-            <div class="recap-row">
-                <span class="lbl">Payé</span>
-                <span class="val" style="color:#16a34a;">{{ number_format($totaux['paye_superficie_total'],0,',',' ') }}</span>
-            </div>
-            <div class="recap-row">
-                <span class="lbl">Reste</span>
-                <span class="val" style="color:#dc2626;">{{ number_format(max(0, $totaux['prix_superficie_total'] - $totaux['paye_superficie_total']),0,',',' ') }}</span>
-            </div>
+            <div class="recap-row"><span class="lbl">Réf.</span><span class="val">{{ number_format($totaux['prix_superficie_total'],0,',',' ') }}</span></div>
+            <div class="recap-row"><span class="lbl">Payé</span><span class="val" style="color:#16a34a;">{{ number_format($totaux['paye_superficie_total'],0,',',' ') }}</span></div>
+            <div class="recap-row"><span class="lbl">Reste</span><span class="val" style="color:#dc2626;">{{ number_format(max(0, $totaux['prix_superficie_total'] - $totaux['paye_superficie_total']),0,',',' ') }}</span></div>
         </td>
         <td class="recap-card-technique">
             <h6 style="color:#ea580c;">🛠️ Technique</h6>
-            <div class="recap-row">
-                <span class="lbl">Réf.</span>
-                <span class="val">{{ number_format($totaux['prix_technique_total'],0,',',' ') }}</span>
-            </div>
-            <div class="recap-row">
-                <span class="lbl">Payé</span>
-                <span class="val" style="color:#16a34a;">{{ number_format($totaux['paye_technique_total'],0,',',' ') }}</span>
-            </div>
-            <div class="recap-row">
-                <span class="lbl">Reste</span>
-                <span class="val" style="color:#dc2626;">{{ number_format(max(0, $totaux['prix_technique_total'] - $totaux['paye_technique_total']),0,',',' ') }}</span>
-            </div>
+            <div class="recap-row"><span class="lbl">Réf.</span><span class="val">{{ number_format($totaux['prix_technique_total'],0,',',' ') }}</span></div>
+            <div class="recap-row"><span class="lbl">Payé</span><span class="val" style="color:#16a34a;">{{ number_format($totaux['paye_technique_total'],0,',',' ') }}</span></div>
+            <div class="recap-row"><span class="lbl">Reste</span><span class="val" style="color:#dc2626;">{{ number_format(max(0, $totaux['prix_technique_total'] - $totaux['paye_technique_total']),0,',',' ') }}</span></div>
         </td>
         <td class="recap-card-logistique">
             <h6 style="color:#7c3aed;">🚗 Logistique</h6>
-            <div class="recap-row">
-                <span class="lbl">Réf.</span>
-                <span class="val">{{ number_format($totaux['prix_logistique_total'],0,',',' ') }}</span>
-            </div>
-            <div class="recap-row">
-                <span class="lbl">Payé</span>
-                <span class="val" style="color:#16a34a;">{{ number_format($totaux['paye_logistique_total'],0,',',' ') }}</span>
-            </div>
-            <div class="recap-row">
-                <span class="lbl">Reste</span>
-                <span class="val" style="color:#dc2626;">{{ number_format(max(0, $totaux['prix_logistique_total'] - $totaux['paye_logistique_total']),0,',',' ') }}</span>
-            </div>
+            <div class="recap-row"><span class="lbl">Réf.</span><span class="val">{{ number_format($totaux['prix_logistique_total'],0,',',' ') }}</span></div>
+            <div class="recap-row"><span class="lbl">Payé</span><span class="val" style="color:#16a34a;">{{ number_format($totaux['paye_logistique_total'],0,',',' ') }}</span></div>
+            <div class="recap-row"><span class="lbl">Reste</span><span class="val" style="color:#dc2626;">{{ number_format(max(0, $totaux['prix_logistique_total'] - $totaux['paye_logistique_total']),0,',',' ') }}</span></div>
         </td>
         <td class="recap-card-morcellement">
             <h6 style="color:#ca8a04;">✂️ Morcellement</h6>
-            <div class="recap-row">
-                <span class="lbl">Réf.</span>
-                <span class="val">{{ number_format($totaux['prix_morcellement_total'],0,',',' ') }}</span>
-            </div>
-            <div class="recap-row">
-                <span class="lbl">Payé</span>
-                <span class="val" style="color:#16a34a;">{{ number_format($totaux['paye_morcellement_total'],0,',',' ') }}</span>
-            </div>
-            <div class="recap-row">
-                <span class="lbl">Reste</span>
-                <span class="val" style="color:#dc2626;">{{ number_format(max(0, $totaux['prix_morcellement_total'] - $totaux['paye_morcellement_total']),0,',',' ') }}</span>
-            </div>
+            <div class="recap-row"><span class="lbl">Réf.</span><span class="val">{{ number_format($totaux['prix_morcellement_total'],0,',',' ') }}</span></div>
+            <div class="recap-row"><span class="lbl">Payé</span><span class="val" style="color:#16a34a;">{{ number_format($totaux['paye_morcellement_total'],0,',',' ') }}</span></div>
+            <div class="recap-row"><span class="lbl">Reste</span><span class="val" style="color:#dc2626;">{{ number_format(max(0, $totaux['prix_morcellement_total'] - $totaux['paye_morcellement_total']),0,',',' ') }}</span></div>
         </td>
     </tr>
 </table>
 
-{{-- ═══════════════════════════════════════════════════════════════ --}}
-{{-- ✅ TABLEAU PRINCIPAL --}}
-{{-- ═══════════════════════════════════════════════════════════════ --}}
 <table class="data">
     <thead>
         <tr>
@@ -199,7 +151,8 @@ tfoot td { background:#1e3a5f; color:white; font-weight:bold; padding:6px 4px; f
         </tr>
     </thead>
     <tbody>
-    @foreach($dossiers as $i => $d)
+    @php $row = 0; @endphp
+    @foreach($dossiers as $d)
         @php
             $payeSuperficie   = $d->paiements->sum('montant');
             $payeTechnique    = $d->paiementsTechniques->sum('montant');
@@ -216,120 +169,138 @@ tfoot td { background:#1e3a5f; color:white; font-weight:bold; padding:6px 4px; f
             $progression      = $totalPrix > 0 ? round(($totalPaye / $totalPrix) * 100) : 0;
             $progColor        = $progression < 40 ? '#dc3545' : ($progression < 75 ? '#fd7e14' : '#28a745');
 
-            $affectations = $d->affectations;
-            $nbLots       = $affectations->count();
-
-            // ✅ Paiement période
             $payePeriode = ($paiementsPeriode ?? [])[$d->id] ?? 0;
+
+            $benefs = $d->beneficiaires ?? collect();
         @endphp
-        <tr>
-            <td>{{ $i + 1 }}</td>
-            @foreach($colonnesChoisies as $col)
-            <td>
-                @switch($col)
 
-                    {{-- 👤 CLIENT --}}
-                    @case('client')    <strong>{{ $d->client?->name ?? '-' }}</strong> @break
-                    @case('telephone') {{ $d->client?->phone ?? '-' }} @break
-                    @case('sexe')
-                        {{ $d->client?->sexe === 'masculin' ? 'Masculin' : ($d->client?->sexe === 'feminin' ? 'Féminin' : '-') }}
-                        @break
+        @forelse($benefs as $benef)
+            @php
+                $row++;
+                $benefAffs = $benef->affectations()
+                    ->with(['lot', 'bloc', 'grandSite', 'tf', 'site'])
+                    ->where('statut', 'actif')
+                    ->get();
 
-                    {{-- 📁 DOSSIER --}}
-                    @case('nom_dossier')        {{ $d->nom_dossier ?? '-' }} @break
-                    @case('grand_site_dossier') {{ $d->grandSite?->nom ?? '-' }} @break
-                    @case('superficie')         {{ $d->superficie_voulue ? number_format($d->superficie_voulue,0,',',' ') : '-' }} @break
-                    @case('direction')
-                        {{ match($d->direction) {
-                            'baffoussam' => 'Baffoussam',
-                            'bagante'    => 'Bagante',
-                            'direction_generale' => 'Dir. Générale',
-                            default => $d->direction ?? '-'
-                        } }}
-                        @break
-                    @case('statut_dossier')
-                        @php
-                            $statut = $d->etape_actuelle ?? 'none';
-                            $label = match($statut) {
-                                'implantation_prevue' => 'Implantation prévue',
-                                'deja_implante'       => 'Déjà implanté',
-                                'dossier_technique'   => 'Dossier technique',
-                                'morcellement'        => 'Morcellement',
-                                default               => 'Non commencé',
-                            };
-                        @endphp
-                        <span class="statut statut-{{ $statut }}">{{ $label }}</span>
-                        @break
+                $nbLots = $benefAffs->count();
 
-                    {{-- 👥 ACTEURS --}}
-                    @case('commercial')   {{ $d->commercial?->name ?? '-' }} @break
-                    @case('facilitateur') {{ $d->facilitateur?->nom ?? '-' }} @break
-                    @case('chauffeur')    {{ $d->conducteur?->nom ?? '-' }} @break
-                    @case('agent')        {{ $d->agentCommercial?->nom ?? '-' }} @break
-
-                    {{-- 🗺️ AFFECTATIONS --}}
-                    @case('grand_site')
-                        {{ $nbLots > 0 ? $affectations->pluck('grandSite.nom')->filter()->unique()->implode(', ') : '—' }}
-                        @break
-                    @case('site')
-                        {{ $nbLots > 0 ? $affectations->pluck('grandSite.nom')->filter()->unique()->implode(', ') : '—' }}
-                        @break
-                    @case('tf')
-                        {{ $nbLots > 0 ? $affectations->pluck('bloc.tf.title')->filter()->unique()->implode(', ') : '—' }}
-                        @break
-                    @case('bloc')
-                        {{ $nbLots > 0 ? $affectations->pluck('bloc.code')->filter()->unique()->implode(', ') : '—' }}
-                        @break
-                    @case('lot')
-                        @if($nbLots > 0)
-                            @foreach($affectations as $aff)
-                                @if($aff->lot)
-                                    <span class="badge-lot">{{ strtoupper($aff->lot->numero) }}</span>
-                                @endif
-                            @endforeach
-                        @else
-                            <em style="color:#94a3b8;">Sans lot</em>
-                        @endif
-                        @break
-
-                    {{-- 💰 PAIEMENTS --}}
-                    @case('prix_superficie')   {{ number_format($prixSuperficie,0,',',' ') }} @break
-                    @case('prix_technique')    {{ number_format($prixTechnique,0,',',' ') }} @break
-                    @case('prix_logistique')   {{ number_format($prixLogistique,0,',',' ') }} @break
-                    @case('prix_morcellement') {{ number_format($prixMorcellement,0,',',' ') }} @break
-                    @case('paye_superficie')   {{ number_format($payeSuperficie,0,',',' ') }} @break
-                    @case('paye_technique')    {{ number_format($payeTechnique,0,',',' ') }} @break
-                    @case('paye_logistique')   {{ number_format($payeLogistique,0,',',' ') }} @break
-                    @case('paye_morcellement') {{ number_format($payeMorcellement,0,',',' ') }} @break
-                    @case('total_paye')        <strong style="color:#16a34a;">{{ number_format($totalPaye,0,',',' ') }}</strong> @break
-
-                    {{-- ✅ Paiement période --}}
-                    @case('paiement_periode')
-                        @if($payePeriode > 0)
-                            <span class="periode-cell">{{ number_format($payePeriode,0,',',' ') }}</span>
-                        @else
-                            <span class="periode-vide">—</span>
-                        @endif
-                        @break
-
-                    @case('total_reste')       <strong style="color:#dc3545;">{{ number_format($totalReste,0,',',' ') }}</strong> @break
-                    @case('progression')
-                        <span class="progress-wrap">
-                            <span class="progress-bar" style="width:{{ $progression }}%;background:{{ $progColor }};"></span>
-                        </span>
-                        <span style="font-size:6.5px;color:{{ $progColor }};font-weight:bold;">{{ $progression }}%</span>
-                        @break
-
-                    {{-- 📅 DATES --}}
-                    @case('date_implantation') {{ $d->date_implantation_prevue?->format('d/m/Y') ?? '-' }} @break
-                    @case('date_dossier_tech') {{ $d->date_dossier_technique?->format('d/m/Y') ?? '-' }} @break
-                    @case('date_morcellement') {{ $d->date_morcellement?->format('d/m/Y') ?? '-' }} @break
-
-                    @default —
-                @endswitch
-            </td>
-            @endforeach
-        </tr>
+                $etape = $benef->etape_actuelle ?? 'none';
+                $etapeLabel = match($etape) {
+                    'implantation_prevue' => 'Implantation prévue',
+                    'deja_implante'       => 'Déjà implanté',
+                    'dossier_technique'   => 'Dossier technique',
+                    'morcellement'        => 'Morcellement',
+                    default               => 'Non commencé',
+                };
+            @endphp
+            <tr>
+                <td>{{ $row }}</td>
+                @foreach($colonnesChoisies as $col)
+                <td>
+                    @switch($col)
+                        @case('client')      <strong>{{ $d->client?->name ?? '-' }}</strong> @break
+                        @case('beneficiaire')
+                            <strong style="color:#7c3aed;">{{ $benef->nom_avec_civilite ?? $benef->nom }}</strong>
+                            @break
+                        @case('telephone')
+                            {{ $benef->telephone ?? $d->client?->phone ?? '-' }}
+                            @break
+                        @case('sexe')
+                            @php $sexe = $benef->sexe ?? $d->client?->sexe; @endphp
+                            {{ $sexe === 'masculin' ? 'Masculin' : ($sexe === 'feminin' ? 'Féminin' : '-') }}
+                            @break
+                        @case('nom_dossier')        {{ $d->nom_dossier ?? '-' }} @break
+                        @case('grand_site_dossier') {{ $d->grandSite?->nom ?? '-' }} @break
+                        @case('superficie')         {{ $d->superficie_voulue ? number_format($d->superficie_voulue,0,',',' ') : '-' }} @break
+                        @case('direction')
+                            {{ match($d->direction) {
+                                'baffoussam' => 'Baffoussam',
+                                'bagante'    => 'Bagante',
+                                'direction_generale' => 'Dir. Générale',
+                                default => $d->direction ?? '-'
+                            } }}
+                            @break
+                        @case('statut_dossier')
+                            <span class="statut statut-{{ $etape }}">{{ $etapeLabel }}</span>
+                            @break
+                        @case('commercial')   {{ $d->commercial?->name ?? '-' }} @break
+                        @case('facilitateur') {{ $d->facilitateur?->nom ?? '-' }} @break
+                        @case('chauffeur')    {{ $d->conducteur?->nom ?? '-' }} @break
+                        @case('agent')        {{ $d->agentCommercial?->nom ?? '-' }} @break
+                        @case('grand_site')
+                            {{ $nbLots > 0 ? $benefAffs->pluck('grandSite.nom')->filter()->unique()->implode(', ') : '—' }}
+                            @break
+                        @case('site')
+                            {{ $nbLots > 0 ? $benefAffs->pluck('site.name')->filter()->unique()->implode(', ') : '—' }}
+                            @break
+                        @case('tf')
+                            {{ $nbLots > 0 ? $benefAffs->pluck('tf.title')->filter()->unique()->implode(', ') : '—' }}
+                            @break
+                        @case('bloc')
+                            {{ $nbLots > 0 ? $benefAffs->pluck('bloc.code')->filter()->unique()->implode(', ') : '—' }}
+                            @break
+                        @case('lot')
+                            @if($nbLots > 0)
+                                @foreach($benefAffs as $aff)
+                                    @if($aff->lot)
+                                        <span class="badge-lot">{{ strtoupper($aff->lot->numero) }}</span>
+                                    @endif
+                                @endforeach
+                            @else
+                                <em style="color:#94a3b8;">Sans lot</em>
+                            @endif
+                            @break
+                        @case('prix_superficie')   {{ number_format($prixSuperficie,0,',',' ') }} @break
+                        @case('prix_technique')    {{ number_format($prixTechnique,0,',',' ') }} @break
+                        @case('prix_logistique')   {{ number_format($prixLogistique,0,',',' ') }} @break
+                        @case('prix_morcellement') {{ number_format($prixMorcellement,0,',',' ') }} @break
+                        @case('paye_superficie')   {{ number_format($payeSuperficie,0,',',' ') }} @break
+                        @case('paye_technique')    {{ number_format($payeTechnique,0,',',' ') }} @break
+                        @case('paye_logistique')   {{ number_format($payeLogistique,0,',',' ') }} @break
+                        @case('paye_morcellement') {{ number_format($payeMorcellement,0,',',' ') }} @break
+                        @case('total_paye')        <strong style="color:#16a34a;">{{ number_format($totalPaye,0,',',' ') }}</strong> @break
+                        @case('paiement_periode')
+                            @if($payePeriode > 0)
+                                <span class="periode-cell">{{ number_format($payePeriode,0,',',' ') }}</span>
+                            @else
+                                <span class="periode-vide">—</span>
+                            @endif
+                            @break
+                        @case('total_reste')       <strong style="color:#dc3545;">{{ number_format($totalReste,0,',',' ') }}</strong> @break
+                        @case('progression')
+                            <span class="progress-wrap">
+                                <span class="progress-bar" style="width:{{ $progression }}%;background:{{ $progColor }};"></span>
+                            </span>
+                            <span style="font-size:6.5px;color:{{ $progColor }};font-weight:bold;">{{ $progression }}%</span>
+                            @break
+                        @case('date_implantation') {{ $benef->implantation_prevue?->format('d/m/Y') ?? '-' }} @break
+                        @case('date_deja_implante') {{ $benef->deja_implante?->format('d/m/Y') ?? '-' }} @break    {{-- ✅ NOUVEAU --}}
+                        @case('date_dossier_tech') {{ $benef->dossier_technique?->format('d/m/Y') ?? '-' }} @break
+                        @case('date_morcellement') {{ $benef->morcellement?->format('d/m/Y') ?? '-' }} @break
+                        @default —
+                    @endswitch
+                </td>
+                @endforeach
+            </tr>
+        @empty
+            @php $row++; @endphp
+            <tr style="background:#fef9c3;">
+                <td>{{ $row }}</td>
+                @foreach($colonnesChoisies as $col)
+                <td>
+                    @switch($col)
+                        @case('client')      <strong>{{ $d->client?->name ?? '-' }}</strong> @break
+                        @case('telephone')   {{ $d->client?->phone ?? '-' }} @break
+                        @case('nom_dossier') {{ $d->nom_dossier ?? '-' }} @break
+                        @case('statut_dossier')
+                            <span class="statut" style="background:#fee2e2;color:#991b1b;">Aucun bénéficiaire</span>
+                            @break
+                        @default <em style="color:#94a3b8;">—</em>
+                    @endswitch
+                </td>
+                @endforeach
+            </tr>
+        @endforelse
     @endforeach
     </tbody>
     <tfoot>
