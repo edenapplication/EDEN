@@ -645,22 +645,31 @@
 
             {{-- ✅ RAPPORTS & DONNÉES — admin + commercial uniquement --}}
             @if(in_array($role, ['admin', 'commercial']))
-            <button class="nav-group-btn" onclick="toggleGroup('group-rapports', this)">
-                <span>📊 Rapports & Données</span>
-                <span class="chevron">›</span>
-            </button>
-            <div class="nav-group-items" id="group-rapports">
-                <a href="{{ route('rapport.index') }}" onclick="fermerSidebar()">
-                    <span>📈</span> Rapport d'activité
-                </a>
-                <a href="{{ route('rapport.liste') }}" onclick="fermerSidebar()">
-                    <span>🗂️</span> Rapports sauvegardés
-                </a>
-                <a href="{{ route('visites.index') }}" onclick="fermerSidebar()">
-                    <span>🚶</span> Registre des visites
-                </a>
-            </div>
-            @endif
+    <button class="nav-group-btn" onclick="toggleGroup('group-rapports', this)">
+        <span>📊 Rapports & Données</span>
+        <span class="chevron">›</span>
+    </button>
+
+    <div class="nav-group-items" id="group-rapports">
+
+        <a href="{{ route('rapport.index') }}" onclick="fermerSidebar()">
+            <span>📈</span> Rapport d'activité
+        </a>
+
+        <a href="{{ route('rapport.liste') }}" onclick="fermerSidebar()">
+            <span>🗂️</span> Rapports sauvegardés
+        </a>
+
+        <a href="{{ route('visites.index') }}" onclick="fermerSidebar()">
+            <span>🚶</span> Registre des visites
+        </a>
+
+        <a href="{{ route('admin.django-sync.index') }}" onclick="fermerSidebar()">
+            <span>🔄</span> Synchronisation Django
+        </a>
+
+    </div>
+@endif
 
             {{-- ✅ IMPORT/EXPORT — admin uniquement --}}
             @if($role === 'admin')

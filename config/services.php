@@ -22,6 +22,12 @@ return [
         'key' => env('RESEND_API_KEY'),
     ],
 
+    'django' => [
+    'url'     => env('DJANGO_API_URL', 'http://127.0.0.1:8001'),
+    'token'   => env('DJANGO_API_TOKEN', ''),
+    'timeout' => env('DJANGO_API_TIMEOUT', 60),
+],
+
     'ses' => [
         'key' => env('AWS_ACCESS_KEY_ID'),
         'secret' => env('AWS_SECRET_ACCESS_KEY'),

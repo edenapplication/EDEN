@@ -49,6 +49,7 @@ use App\Http\Controllers\GeometreAuthController;
 use App\Http\Controllers\AuditController;
 use App\Http\Controllers\ComptableController;
 use Illuminate\Support\Facades\Auth;
+use App\Http\Controllers\DjangoSyncController;
 
 Route::get('/login',   [LoginController::class, 'showLogin'])->name('login');
 Route::post('/login',  [LoginController::class, 'login'])->name('login.post');
@@ -69,6 +70,12 @@ Route::middleware(['auth', 'check.role:admin'])
         Route::get('/{audit}',    [AuditController::class, 'show'])->name('show');
         Route::delete('/{audit}', [AuditController::class, 'destroy'])->name('destroy');
     });
+
+    Route::middleware(['auth'])->prefix('admin/django-sync')->group(function () {
+    Route::get('/', [DjangoSyncController::class, 'index'])->name('admin.django-sync.index');
+    Route::post('/envoyer', [DjangoSyncController::class, 'envoyer'])->name('admin.django-sync.envoyer');
+    Route::get('/tester', [DjangoSyncController::class, 'testerConnexion'])->name('admin.django-sync.tester');
+});
 
 
 // ── WEBHOOK DEPLOY ─────────────────────────────────────────────
