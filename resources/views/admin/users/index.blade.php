@@ -9,7 +9,9 @@
 .role-rh         { background:#f3e8ff; color:#7c3aed; }
 .role-commercial { background:#dbeafe; color:#1d4ed8; }
 .role-geometre   { background:#fef3c7; color:#92400e; }
-.role-comptable  { background:#fef2f2; color:#991b1b; }  /* ✅ AJOUTÉ */
+.role-comptable  { background:#fef2f2; color:#991b1b; }
+.badge-agence    { display:inline-block; padding:3px 10px; border-radius:10px; font-size:11px; font-weight:700; background:#e0e7ff; color:#3730a3; }
+.badge-global    { display:inline-block; padding:3px 10px; border-radius:10px; font-size:11px; font-weight:700; background:#ddd6fe; color:#5b21b6; }
 </style>
 
 <div class="d-flex justify-content-between align-items-center mb-4">
@@ -24,6 +26,30 @@
     <div class="alert alert-danger alert-dismissible fade show">{{ session('error') }}<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
 @endif
 
+{{-- Filtres --}}
+<form method="GET" class="mb-3 d-flex gap-2 flex-wrap">
+    <select name="agence_id" class="form-control" style="max-width:240px;">
+        <option value="">Toutes les agences</option>
+        @foreach($agences as $agence)
+            <option value="{{ $agence->id }}" {{ request('agence_id') == $agence->id ? 'selected' : '' }}>
+                {{ $agence->nom }} ({{ $agence->code }})
+            </option>
+        @endforeach
+    </select>
+    <select name="role" class="form-control" style="max-width:200px;">
+        <option value="">Tous les rôles</option>
+        <option value="admin"      {{ request('role') == 'admin'      ? 'selected' : '' }}>🔑 Admin</option>
+        <option value="rh"         {{ request('role') == 'rh'         ? 'selected' : '' }}>👥 RH</option>
+        <option value="commercial" {{ request('role') == 'commercial' ? 'selected' : '' }}>💼 Commercial</option>
+        <option value="geometre"   {{ request('role') == 'geometre'   ? 'selected' : '' }}>📐 Géomètre</option>
+        <option value="comptable"  {{ request('role') == 'comptable'  ? 'selected' : '' }}>💰 Comptable</option>
+    </select>
+    <button class="btn btn-outline-secondary">🔍 Filtrer</button>
+    @if(request('agence_id') || request('role'))
+        <a href="{{ route('admin.users.index') }}" class="btn btn-light">✕ Réinitialiser</a>
+    @endif
+</form>
+
 <div class="card p-0 overflow-hidden">
 <table class="table table-hover table-bordered mb-0" style="font-size:13px;">
     <thead class="table-dark">
@@ -32,6 +58,7 @@
             <th>Email</th>
             <th>Référence (Signature)</th>
             <th>Rôle</th>
+            <th>Agence</th>
             <th>Statut</th>
             <th>ACTIONS</th>
         </tr>
@@ -54,7 +81,6 @@
                 @endif
             </td>
             <td>
-                {{-- ✅ AJOUT du rôle comptable --}}
                 <span class="role-badge role-{{ $user->role }}">
                     {{ [
                         'admin'      => '🔑 Admin',
@@ -66,13 +92,22 @@
                 </span>
             </td>
             <td>
+                @if($user->aAccesGlobal())
+                    <span class="badge-global">🌍 Toutes agences</span>
+                @elseif($user->agence)
+                    <span class="badge-agence">{{ $user->agence->nom }}</span>
+                @else
+                    <span class="text-muted" style="font-size:11px;">—</span>
+                @endif
+            </td>
+            <td>
                 <span style="font-size:11px;padding:2px 8px;border-radius:8px;font-weight:600;background:{{ $user->actif?'#dcfce7':'#fee2e2'}};color:{{ $user->actif?'#15803d':'#b91c1c'}};">
                     {{ $user->actif ? '✅ Actif' : '🚫 Inactif' }}
                 </span>
             </td>
             <td>
                 <div class="d-flex gap-1">
-                    <button onclick="openEditModal({{ $user->id }}, '{{ addslashes($user->name) }}', '{{ $user->email }}', '{{ $user->role }}', '{{ addslashes($user->reference) }}')"
+                    <button onclick="openEditModal({{ $user->id }}, '{{ addslashes($user->name) }}', '{{ $user->email }}', '{{ $user->role }}', '{{ addslashes($user->reference) }}', {{ $user->agence_id ?? 'null' }}, {{ $user->acces_toutes_agences ? 'true' : 'false' }})"
                             class="btn btn-warning btn-sm" style="font-size:10px;">✏️</button>
 
                     @if($user->id !== auth()->id())
@@ -93,7 +128,7 @@
             </td>
         </tr>
     @empty
-        <tr><td colspan="6" class="text-center text-muted py-4">Aucun utilisateur</td></tr>
+        <tr><td colspan="7" class="text-center text-muted py-4">Aucun utilisateur</td></tr>
     @endforelse
     </tbody>
 </table>
@@ -132,11 +167,8 @@
             </div>
             <div class="col-12">
                 <label class="form-label fw-semibold">Référence (Signature) <span class="text-danger">*</span></label>
-                <input type="text" name="reference" class="form-control" required placeholder="Ex: EDG-2026-001" 
-                       style="text-transform:uppercase;">
-                <div style="font-size:11px;color:#64748b;margin-top:4px;">
-                    💡 La référence sert de signature sur les documents (Bons de paiement, etc.)
-                </div>
+                <input type="text" name="reference" class="form-control" required placeholder="Ex: EDG-2026-001" style="text-transform:uppercase;">
+                <div style="font-size:11px;color:#64748b;margin-top:4px;">💡 La référence sert de signature sur les documents</div>
             </div>
             <div class="col-md-6">
                 <label class="form-label fw-semibold">Mot de passe <span class="text-danger">*</span></label>
@@ -148,10 +180,25 @@
                     <option value="commercial">💼 Commercial</option>
                     <option value="rh">👥 RH</option>
                     <option value="geometre">📐 Géomètre</option>
-                    {{-- ✅ AJOUT du rôle comptable --}}
                     <option value="comptable">💰 Comptable</option>
                     <option value="admin">🔑 Admin</option>
                 </select>
+            </div>
+            <div class="col-12">
+                <label class="form-label fw-semibold">Agence</label>
+                <select name="agence_id" class="form-control">
+                    <option value="">— Aucune (accès global) —</option>
+                    @foreach($agences as $agence)
+                        <option value="{{ $agence->id }}">{{ $agence->nom }} ({{ $agence->code }})</option>
+                    @endforeach
+                </select>
+                <div style="font-size:11px;color:#64748b;margin-top:4px;">💡 Obligatoire pour les rôles RH, Commercial, Géomètre et Comptable</div>
+            </div>
+            <div class="col-12">
+                <div class="form-check">
+                    <input type="checkbox" name="acces_toutes_agences" value="1" id="add_acces_global" class="form-check-input">
+                    <label for="add_acces_global" class="form-check-label">🌍 Accès à toutes les agences (Direction Générale)</label>
+                </div>
             </div>
         </div>
         <div style="background:#f0f7ff;border-radius:8px;padding:10px;margin-top:14px;font-size:12px;color:#1e3a5f;">
@@ -189,11 +236,7 @@
             </div>
             <div class="col-12">
                 <label class="form-label fw-semibold">Référence (Signature)</label>
-                <input type="text" name="reference" class="form-control" id="edit_reference" 
-                       placeholder="Ex: EDG-2026-001" style="text-transform:uppercase;">
-                <div style="font-size:11px;color:#64748b;margin-top:4px;">
-                    💡 La référence sert de signature sur les documents
-                </div>
+                <input type="text" name="reference" class="form-control" id="edit_reference" placeholder="Ex: EDG-2026-001" style="text-transform:uppercase;">
             </div>
             <div class="col-md-6">
                 <label class="form-label fw-semibold">Nouveau mot de passe</label>
@@ -205,10 +248,24 @@
                     <option value="commercial">💼 Commercial</option>
                     <option value="rh">👥 RH</option>
                     <option value="geometre">📐 Géomètre</option>
-                    {{-- ✅ AJOUT du rôle comptable --}}
                     <option value="comptable">💰 Comptable</option>
                     <option value="admin">🔑 Admin</option>
                 </select>
+            </div>
+            <div class="col-12">
+                <label class="form-label fw-semibold">Agence</label>
+                <select name="agence_id" class="form-control" id="edit_agence_id">
+                    <option value="">— Aucune (accès global) —</option>
+                    @foreach($agences as $agence)
+                        <option value="{{ $agence->id }}">{{ $agence->nom }} ({{ $agence->code }})</option>
+                    @endforeach
+                </select>
+            </div>
+            <div class="col-12">
+                <div class="form-check">
+                    <input type="checkbox" name="acces_toutes_agences" value="1" id="edit_acces_global" class="form-check-input">
+                    <label for="edit_acces_global" class="form-check-label">🌍 Accès à toutes les agences (Direction Générale)</label>
+                </div>
             </div>
         </div>
         <div class="d-flex justify-content-end gap-2 mt-4">
@@ -231,12 +288,14 @@ function closeAll() {
     document.getElementById('addModal').style.display = 'none';
     document.getElementById('editModal').style.display = 'none';
 }
-function openEditModal(id, name, email, role, reference) {
+function openEditModal(id, name, email, role, reference, agenceId, accesGlobal) {
     document.getElementById('editForm').action = `/admin/users/${id}`;
-    document.getElementById('edit_name').value  = name;
-    document.getElementById('edit_email').value = email;
-    document.getElementById('edit_role').value  = role;
+    document.getElementById('edit_name').value      = name;
+    document.getElementById('edit_email').value     = email;
+    document.getElementById('edit_role').value      = role;
     document.getElementById('edit_reference').value = reference || '';
+    document.getElementById('edit_agence_id').value = agenceId ?? '';
+    document.getElementById('edit_acces_global').checked = !!accesGlobal;
     document.getElementById('overlayEdit').style.display = 'block';
     document.getElementById('editModal').style.display   = 'block';
 }

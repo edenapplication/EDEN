@@ -1501,6 +1501,7 @@
         </div>
 
         {{-- SECTION LOTS --}}
+        @if(auth()->check() && auth()->user()->aAccesGlobal())
         <div id="benefLotsSection" style="background:#f0fdf4;border:1px solid #bbf7d0;
                                             border-radius:8px;padding:12px;">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
@@ -1571,6 +1572,7 @@
                                              display:none;">
             </div>
         </div>
+        @endif
     </div>
 
     <div class="d-flex justify-content-end gap-2 mt-3">
@@ -2337,60 +2339,121 @@ function annulerGroupeBenefAffectation(ids, btn) {
 // ════════════════════════════════════════════════════════════════
 // BÉNÉFICIAIRES CRUD
 // ════════════════════════════════════════════════════════════════
+
 function ouvrirModalBenef(dossierId, benef) {
     benefEditId = benef?.id ?? null;
     benefLotsSelectionnes = new Set();
 
-    document.getElementById('benefId').value         = benef?.id ?? '';
-    document.getElementById('benefDossierId').value  = dossierId;
-    document.getElementById('benefNom').value        = benef?.nom ?? '';
-    document.getElementById('benefTelephone').value  = benef?.telephone ?? '';
-    document.getElementById('benefNotes').value      = benef?.notes ?? '';
+    // Informations du bénéficiaire
+    document.getElementById('benefId').value = benef?.id ?? '';
+    document.getElementById('benefDossierId').value = dossierId;
+    document.getElementById('benefNom').value = benef?.nom ?? '';
+    document.getElementById('benefTelephone').value = benef?.telephone ?? '';
 
-    // ✅ SEXE — Ajout
+    // Notes : le champ peut être absent du formulaire
+    const notesInput = document.getElementById('benefNotes');
+    if (notesInput) {
+        notesInput.value = benef?.notes ?? '';
+    }
+
+    // Sexe
     const sexeSelect = document.getElementById('benefSexe');
     if (sexeSelect) {
         sexeSelect.value = benef?.sexe ?? '';
     }
 
-    document.getElementById('benefTitre').textContent = benef ? '✏️ Modifier un bénéficiaire' : '👥 Ajouter un bénéficiaire';
+    // Titre du modal
+    document.getElementById('benefTitre').textContent = benef
+        ? '✏️ Modifier un bénéficiaire'
+        : '👥 Ajouter un bénéficiaire';
 
-    // ✅ CNI toujours optionnelle
-    document.getElementById('benefCni').required = false;
+    // CNI toujours optionnelle
+    const cniInput = document.getElementById('benefCni');
+    if (cniInput) {
+        cniInput.required = false;
+    }
 
+    // Client associé
     const clientWrapper = document.getElementById('benefClientWrapper');
-    if (benef) clientWrapper.style.display = 'none';
-    else {
-        clientWrapper.style.display = 'block';
-        document.getElementById('benefClientId').value = '';
-        document.getElementById('benefClientInfo').textContent = '';
+
+    if (clientWrapper) {
+        if (benef) {
+            clientWrapper.style.display = 'none';
+        } else {
+            clientWrapper.style.display = 'block';
+
+            const clientId = document.getElementById('benefClientId');
+            const clientInfo = document.getElementById('benefClientInfo');
+
+            if (clientId) clientId.value = '';
+            if (clientInfo) clientInfo.textContent = '';
+        }
     }
 
+    // CNI actuelle
     const cniActuelle = document.getElementById('benefCniActuelle');
-    cniActuelle.innerHTML = benef?.cni_url
-        ? `📎 <a href="${benef.cni_url}" target="_blank">Voir CNI actuelle</a>`
-        : '';
 
-    const lotsSection = document.getElementById('benefLotsSection');
-    if (benef) {
-        lotsSection.style.display = 'none';
-    } else {
-        lotsSection.style.display = 'block';
-        document.getElementById('benefLotGs').value = '';
-        document.getElementById('benefLotSite').innerHTML = '<option value="">-- Choisir --</option>';
-        document.getElementById('benefLotTf').innerHTML = '<option value="">-- Choisir --</option>';
-        document.getElementById('benefLotBloc').innerHTML = '<option value="">-- Choisir --</option>';
-        document.getElementById('benefLotDate').value = new Date().toISOString().split('T')[0];
-        document.getElementById('benefLotListe').innerHTML =
-            '<div style="color:#94a3b8;font-size:11px;text-align:center;padding:10px;">' +
-            'ℹ️ Sélectionnez un Bloc pour voir les lots disponibles</div>';
-        document.getElementById('benefLotResume').style.display = 'none';
-        benefLotsSelectionnes.clear();
+    if (cniActuelle) {
+        cniActuelle.innerHTML = benef?.cni_url
+            ? `📎 <a href="${benef.cni_url}" target="_blank">Voir CNI actuelle</a>`
+            : '';
     }
 
+    // SECTION LOTS : présente uniquement pour la Direction Générale
+    const lotsSection = document.getElementById('benefLotsSection');
+
+    if (lotsSection) {
+        if (benef) {
+            // Masquer la section lots lors de la modification
+            lotsSection.style.display = 'none';
+        } else {
+            lotsSection.style.display = 'block';
+
+            const lotGs = document.getElementById('benefLotGs');
+            const lotSite = document.getElementById('benefLotSite');
+            const lotTf = document.getElementById('benefLotTf');
+            const lotBloc = document.getElementById('benefLotBloc');
+            const lotDate = document.getElementById('benefLotDate');
+            const lotListe = document.getElementById('benefLotListe');
+            const lotResume = document.getElementById('benefLotResume');
+
+            if (lotGs) lotGs.value = '';
+
+            if (lotSite) {
+                lotSite.innerHTML = '<option value="">-- Choisir --</option>';
+            }
+
+            if (lotTf) {
+                lotTf.innerHTML = '<option value="">-- Choisir --</option>';
+            }
+
+            if (lotBloc) {
+                lotBloc.innerHTML = '<option value="">-- Choisir --</option>';
+            }
+
+            if (lotDate) {
+                lotDate.value = new Date().toISOString().split('T')[0];
+            }
+
+            if (lotListe) {
+                lotListe.innerHTML =
+                    '<div style="color:#94a3b8;font-size:11px;text-align:center;padding:10px;">' +
+                    'ℹ️ Sélectionnez un Bloc pour voir les lots disponibles</div>';
+            }
+
+            if (lotResume) {
+                lotResume.style.display = 'none';
+            }
+
+            benefLotsSelectionnes.clear();
+        }
+    }
+
+    // Afficher le modal
     document.getElementById('benefOverlay').style.display = 'block';
     document.getElementById('benefModal').style.display = 'block';
 }
+
 
 function fermerModalBenef() {
     document.getElementById('benefOverlay').style.display = 'none';

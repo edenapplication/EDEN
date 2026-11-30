@@ -14,6 +14,13 @@
     $clientPre = $clientPre ?? null;
     $client    = $client    ?? null;
     $dossier   = $dossier   ?? null;
+
+    $user = auth()->user();
+
+    $peutChoisirAgence = $user
+        && ($user->isAdmin() || $user->acces_toutes_agences);
+
+    $agenceAffichee = $dossier?->agence ?? $user?->agence;
 @endphp
 
 <style>
@@ -301,44 +308,36 @@
             </div>
         </div>
 
-        <div class="col-md-3">
-            <label>Direction d'origine <span class="required-star">*</span></label>
-            <select name="directionSelect" id="directionSelect" class="form-control required-field"
-                    onchange="toggleAutreDirection(this.value)" required>
-                <option value="">-- Choisir --</option>
-                <option value="baffoussam"
-                    {{ old('direction', $dossier?->direction) === 'baffoussam' ? 'selected' : '' }}>
-                    Baffoussam
-                </option>
-                <option value="bagante"
-                    {{ old('direction', $dossier?->direction) === 'bagante' ? 'selected' : '' }}>
-                    Bagante
-                </option>
-                <option value="dschang"
-                    {{ old('direction', $dossier?->direction) === 'dschang' ? 'selected' : '' }}>
-                    Dschang
-                </option>
-                <option value="direction_generale"
-                    {{ old('direction', $dossier?->direction) === 'direction_generale' ? 'selected' : '' }}>
-                    Direction Générale
-                </option>
-                @if($dossier?->direction && !in_array($dossier->direction, ['baffoussam','bagante','dschang','direction_generale']))
-                    <option value="{{ $dossier->direction }}" selected>{{ $dossier->direction }}</option>
-                @endif
-                <option value="__autre__" {{ old('direction') === '__autre__' ? 'selected' : '' }}>
-                    ➕ Autre (saisir)
-                </option>
-            </select>
+        {{-- AGENCE --}}
+<div class="col-md-3">
+    <label>Direction D'origine <span class="required-star">*</span></label>
 
-            <div id="autreDirectionWrap" style="display:none; margin-top:6px;">
-                <input type="text" id="autreDirectionInput" class="form-control required-field"
-                       placeholder="Nom de la direction..." value="{{ old('direction_autre') }}">
-                <small class="text-muted">Cette direction sera enregistrée telle quelle.</small>
-            </div>
+    @if($peutChoisirAgence)
 
-            <input type="hidden" name="direction" id="directionHidden"
-                   value="{{ old('direction', $dossier?->direction) }}">
-        </div>
+        <select name="agence_id" class="form-control required-field" required>
+            <option value="">-- Choisir une agence --</option>
+
+            @foreach($options['agences'] as $agence)
+                <option value="{{ $agence->id }}"
+                    {{ (string) old('agence_id', $dossier?->agence_id) === (string) $agence->id ? 'selected' : '' }}>
+                    {{ $agence->nom }}
+                    @if($agence->ville)
+                        — {{ $agence->ville }}
+                    @endif
+                </option>
+            @endforeach
+        </select>
+
+    @else
+
+        <input type="text"
+               class="form-control"
+               value="{{ $agenceAffichee?->nom ?? 'Aucune agence attribuée' }}"
+               readonly
+               style="background:#f1f5f9;">
+
+    @endif
+</div>
 
         <div class="col-md-3">
             <label>Superficie voulue (m²) <span class="required-star">*</span></label>
@@ -396,23 +395,6 @@
 <script>
 document.addEventListener('DOMContentLoaded', function() {
     // Direction
-    const sel = document.getElementById('directionSelect');
-    if (sel) {
-        const connues = ['', 'baffoussam', 'bagante', 'dschang', 'direction_generale', '__autre__'];
-        const valActuelle = document.getElementById('directionHidden').value;
-
-        if (valActuelle && !connues.includes(valActuelle)) {
-            sel.value = '__autre__';
-            document.getElementById('autreDirectionWrap').style.display = 'block';
-            document.getElementById('autreDirectionInput').value = valActuelle;
-        } else if (valActuelle) {
-            sel.value = valActuelle;
-        }
-
-        sel.addEventListener('change', function() {
-            toggleAutreDirection(this.value);
-        });
-    }
 
     // CNI - Vérification initiale
     const input = document.getElementById('cni-input');
@@ -434,21 +416,7 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 });
 
-function toggleAutreDirection(val) {
-    const wrap   = document.getElementById('autreDirectionWrap');
-    const hidden = document.getElementById('directionHidden');
-    const input  = document.getElementById('autreDirectionInput');
 
-    if (val === '__autre__') {
-        wrap.style.display = 'block';
-        input.focus();
-        input.oninput = function() { hidden.value = this.value.trim(); };
-        hidden.value = input.value.trim();
-    } else {
-        wrap.style.display = 'none';
-        hidden.value = val;
-    }
-}
 
 // ============================================================
 // PREVIEW CNI
@@ -551,25 +519,19 @@ function validerFormulaire() {
 // SOUMISSION DU FORMULAIRE
 // ============================================================
 document.querySelector('form')?.addEventListener('submit', function(e) {
-    // Direction
-    const sel    = document.getElementById('directionSelect');
-    const hidden = document.getElementById('directionHidden');
-    const input  = document.getElementById('autreDirectionInput');
-    if (sel) {
-        if (sel.value === '__autre__') {
-            if (!input.value.trim()) {
-                e.preventDefault();
-                alert('Veuillez saisir le nom de la direction.');
-                input.focus();
-                return;
-            }
-            hidden.value = input.value.trim();
-        } else {
-            hidden.value = sel.value;
-        }
-        sel.disabled = true;
+    document.querySelector('form')?.addEventListener('submit', function(e) {
+
+    const cniInput = document.getElementById('cni-input');
+    const files = cniInput?.files;
+    const isNew = !{{ isset($dossier) && $dossier ? 'true' : 'false' }};
+
+    if (isNew && (!files || files.length === 0)) {
+        e.preventDefault();
+        alert('⚠️ Veuillez sélectionner au moins un fichier CNI (recto).');
+        cniInput.focus();
+        return;
     }
-    
+});
     // ✅ CNI - Validation
     const cniInput = document.getElementById('cni-input');
     const files = cniInput?.files;

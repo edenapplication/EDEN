@@ -142,4 +142,5 @@ class Client extends Model
     {
         return $query->where('is_new', false);
     }
+    
 }

@@ -17,6 +17,7 @@ use App\Models\PaiementMorcellement;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use App\Models\Agence;
 
 class RapportController extends Controller
 {
@@ -32,102 +33,120 @@ class RapportController extends Controller
     ];
 
     private function getOptions(): array
-    {
-        return [
-            'grandsites'  => GrandSite::orderBy('nom')->get(),
-            'sites'       => Site::with('grandSite')->orderBy('name')->get(),
-            'tfs'         => Tf::with('site')->orderBy('title')->get(),
-            'clients'     => Client::orderBy('name')->get(['id','name','phone']),
+{
+    $user = $this->utilisateur();
 
-            'etapes' => [
-                'implantation_prevue' => '📍 Implantation prévue',
-                'deja_implante'       => '✅ Déjà implanté',
-                'dossier_technique'   => '📁 Dossier technique',
-                'morcellement'        => '✂️ Morcellement',
-                'non_commence'        => '⭕ Non commencé',
-            ],
+    $agencesQuery = Agence::actif()->orderBy('nom');
 
-            'directions'  => [
-                'baffoussam'         => 'Baffoussam',
-                'bagante'            => 'Bagante',
-                'dschang'            => 'Dschang',
-                'direction_generale' => 'Direction Générale',
-            ],
-
-            'colonnes' => [
-                // 👤 1. INFORMATIONS PERSONNELLES
-                'client'             => 'Client',
-                'beneficiaire'       => 'Bénéficiaire',
-                'telephone'          => 'Téléphone',
-                'sexe'               => 'Sexe',
-
-                // 📁 2. INFORMATIONS DU DOSSIER
-                'nom_dossier'        => 'Nom Dossier',
-                'grand_site_dossier' => 'GS souhaité',
-                'superficie'         => 'Superficie m²',
-                'direction'          => 'Direction',
-                'statut_dossier'     => 'Étape Bénéf.',
-
-                // 👥 3. ACTEURS
-                'commercial'         => 'Commercial',
-                'facilitateur'       => 'Facilitateur',
-                'chauffeur'          => 'Chauffeur',
-                'agent'              => 'Agent commercial',
-
-                // 🗺️ 4. AFFECTATIONS
-                'grand_site'         => 'Grand Site',
-                'site'               => 'Site',
-                'tf'                 => 'TF',
-                'bloc'               => 'Bloc',
-                'lot'                => 'Lot',
-
-                // 💰 5. PAIEMENTS
-                'prix_superficie'    => 'Prix Superficie',
-                'prix_technique'     => 'Prix Technique',
-                'prix_logistique'    => 'Prix Logistique',
-                'prix_morcellement'  => 'Prix Morcellement',
-                'paye_superficie'    => 'Payé Superficie',
-                'paye_technique'     => 'Payé Technique',
-                'paye_logistique'    => 'Payé Logistique',
-                'paye_morcellement'  => 'Payé Morcellement',
-                'total_paye'         => 'Total Payé',
-                'paiement_periode'   => 'Paiement période',
-                'total_reste'        => 'Total Reste',
-                'progression'        => 'Progression',
-
-                // 📅 6. DATES
-                'date_implantation'  => 'Date Impl. Prévue',
-                'date_deja_implante' => 'Date Déjà Implanté',   // ✅ NOUVEAU
-                'date_dossier_tech'  => 'Date Dossier Tech.',
-                'date_morcellement'  => 'Date Morcellement',
-            ],
-        ];
+    if (!$user->aAccesGlobal()) {
+        $agencesQuery->where('id', $user->agence_id);
     }
+
+    $clientsQuery = Client::query()
+        ->whereHas('dossiers', function ($q) use ($user) {
+            if (!$user->aAccesGlobal()) {
+                $q->where('agence_id', $user->agence_id);
+            }
+        })
+        ->orderBy('name');
+
+    return [
+        'grandsites' => GrandSite::orderBy('nom')->get(),
+
+        'sites' => Site::with('grandSite')
+            ->orderBy('name')
+            ->get(),
+
+        'tfs' => Tf::with('site')
+            ->orderBy('title')
+            ->get(),
+
+        'clients' => $clientsQuery->get(['id', 'name', 'phone']),
+
+        'agences' => $agencesQuery->get(),
+
+        'etapes' => [
+            'implantation_prevue' => '📍 Implantation prévue',
+            'deja_implante'       => '✅ Déjà implanté',
+            'dossier_technique'   => '📁 Dossier technique',
+            'morcellement'        => '✂️ Morcellement',
+            'non_commence'        => '⭕ Non commencé',
+        ],
+
+        'colonnes' => [
+            // INFORMATIONS PERSONNELLES
+            'client'             => 'Client',
+            'beneficiaire'       => 'Bénéficiaire',
+            'telephone'          => 'Téléphone',
+            'sexe'               => 'Sexe',
+
+            // INFORMATIONS DU DOSSIER
+            'nom_dossier'        => 'Nom Dossier',
+            'grand_site_dossier' => 'GS souhaité',
+            'superficie'         => 'Superficie m²',
+            'agence'             => 'Agence',
+            'statut_dossier'     => 'Étape Bénéf.',
+
+            // ACTEURS
+            'commercial'         => 'Commercial',
+            'facilitateur'       => 'Facilitateur',
+            'chauffeur'          => 'Chauffeur',
+            'agent'              => 'Agent commercial',
+
+            // AFFECTATIONS
+            'grand_site'         => 'Grand Site',
+            'site'               => 'Site',
+            'tf'                 => 'TF',
+            'bloc'               => 'Bloc',
+            'lot'                => 'Lot',
+
+            // PAIEMENTS
+            'prix_superficie'    => 'Prix Superficie',
+            'prix_technique'     => 'Prix Technique',
+            'prix_logistique'    => 'Prix Logistique',
+            'prix_morcellement'  => 'Prix Morcellement',
+            'paye_superficie'    => 'Payé Superficie',
+            'paye_technique'     => 'Payé Technique',
+            'paye_logistique'    => 'Payé Logistique',
+            'paye_morcellement'  => 'Payé Morcellement',
+            'total_paye'         => 'Total Payé',
+            'paiement_periode'   => 'Paiement période',
+            'total_reste'        => 'Total Reste',
+            'progression'        => 'Progression',
+
+            // DATES
+            'date_implantation'  => 'Date Impl. Prévue',
+            'date_deja_implante' => 'Date Déjà Implanté',
+            'date_dossier_tech'  => 'Date Dossier Tech.',
+            'date_morcellement'  => 'Date Morcellement',
+        ],
+    ];
+}
 
     private function getDossiers(Request $request)
     {
         $query = DossierClient::with([
-            'client',
-            'commercial',
-            'conducteur',
-            'facilitateur',
-            'agentCommercial',
-            'grandSite',
-            'paiements',
-            'paiementsTechniques',
-            'paiementsMorcellements',
-            'paiementsLogistiques',
-            'beneficiaires',
-            'affectations.grandSite',
-            'affectations.bloc',
-            'affectations.lot',
-            'bons',
-        ]);
+    'client',
+    'agence',
+    'commercial',
+    'conducteur',
+    'facilitateur',
+    'agentCommercial',
+    'grandSite',
+    'paiements',
+    'paiementsTechniques',
+    'paiementsMorcellements',
+    'paiementsLogistiques',
+    'beneficiaires',
+    'affectations.grandSite',
+    'affectations.bloc',
+    'affectations.lot',
+    'bons',
+]);
 
-        // ── Filtre clients ──
-        if ($request->filled('clients_ids') && is_array($request->clients_ids) && count($request->clients_ids) > 0) {
-            $query->whereIn('client_id', $request->clients_ids);
-        }
+$query = $this->appliquerFiltreAgence($query, $request);
+
+        
 
         // ── Filtre grand site souhaité ──
         if ($request->filled('grand_sites') && is_array($request->grand_sites) && count($request->grand_sites) > 0) {
@@ -539,7 +558,7 @@ class RapportController extends Controller
                             'facilitateur'       => $d->facilitateur?->nom ?? '-',
                             'chauffeur'          => $d->conducteur?->nom ?? '-',
                             'agent'              => $d->agentCommercial?->nom ?? '-',
-                            'direction'          => $d->direction ?? '-',
+                            'agence' => $d->agence?->nom ?? '-',
                             'grand_site_dossier' => $d->grandSite?->nom ?? '-',
                             'superficie'         => $d->superficie_voulue ?? 0,
                             'prix_superficie'    => $prixSuperficie,
@@ -645,4 +664,41 @@ class RapportController extends Controller
             'Content-Disposition' => 'attachment; filename="rapport_' . now()->format('Y-m-d') . '.csv"',
         ]);
     }
+
+    private function utilisateur()
+{
+    $user = auth()->user();
+
+    if (!$user) {
+        abort(403, 'Accès non autorisé.');
+    }
+
+    if (!$user->aAccesGlobal() && !$user->agence_id) {
+        abort(403, 'Votre compte n’est associé à aucune agence.');
+    }
+
+    return $user;
+}
+
+private function appliquerFiltreAgence($query, Request $request)
+{
+    $user = $this->utilisateur();
+
+    // Admin ou accès global
+    if ($user->aAccesGlobal()) {
+        if (
+            $request->filled('agences') &&
+            is_array($request->agences) &&
+            count($request->agences) > 0
+        ) {
+            $query->whereIn('agence_id', $request->agences);
+        }
+
+        return $query;
+    }
+
+    // Utilisateur ordinaire : son agence uniquement
+    return $query->where('agence_id', $user->agence_id);
+}
+
 }

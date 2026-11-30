@@ -50,6 +50,7 @@ use App\Http\Controllers\AuditController;
 use App\Http\Controllers\ComptableController;
 use Illuminate\Support\Facades\Auth;
 use App\Http\Controllers\DjangoSyncController;
+use App\Http\Controllers\Admin\AgenceController;
 
 Route::get('/login',   [LoginController::class, 'showLogin'])->name('login');
 Route::post('/login',  [LoginController::class, 'login'])->name('login.post');
@@ -146,17 +147,24 @@ Route::prefix('admin')->middleware(['auth', 'check.role:admin,rh,commercial,geom
     // ═════════════════════════════════════════════════════════════════
     Route::middleware('check.role:admin')->group(function () {
 
-    // ── GESTION ACCÈS (utilisateurs) ──
-    Route::get('/users',               [UserController::class, 'index'])->name('admin.users.index');
-    Route::post('/users',              [UserController::class, 'store'])->name('admin.users.store');
-    Route::put('/users/{id}',          [UserController::class, 'update'])->name('admin.users.update');
-    Route::delete('/users/{id}',       [UserController::class, 'destroy'])->name('admin.users.destroy');
-    Route::post('/users/{id}/toggle',  [UserController::class, 'toggleActif'])->name('admin.users.toggle');
+     // ── GESTION UTILISATEURS ──
+        Route::get('/users',              [UserController::class, 'index'])->name('admin.users.index');
+        Route::post('/users',             [UserController::class, 'store'])->name('admin.users.store');
+        Route::put('/users/{id}',         [UserController::class, 'update'])->name('admin.users.update');
+        Route::delete('/users/{id}',      [UserController::class, 'destroy'])->name('admin.users.destroy');
+        Route::post('/users/{id}/toggle', [UserController::class, 'toggleActif'])->name('admin.users.toggle');
 
-    // ── IMPORT / EXPORT ──
-    Route::get('/import-export',        [ImportExportController::class, 'index'])->name('import-export.index');
-    Route::post('/import-export/export',[ImportExportController::class, 'export'])->name('import-export.export');
-    Route::post('/import-export/import',[ImportExportController::class, 'import'])->name('import-export.import');
+        // ── GESTION AGENCES ──
+        Route::get('/agences',              [AgenceController::class, 'index'])->name('agences.index');
+        Route::post('/agences',             [AgenceController::class, 'store'])->name('agences.store');
+        Route::put('/agences/{id}',         [AgenceController::class, 'update'])->name('agences.update');
+        Route::delete('/agences/{id}',      [AgenceController::class, 'destroy'])->name('agences.destroy');
+        Route::post('/agences/{id}/toggle', [AgenceController::class, 'toggleActif'])->name('agences.toggle');
+
+        // ── IMPORT / EXPORT ──
+        Route::get('/import-export',         [ImportExportController::class, 'index'])->name('import-export.index');
+        Route::post('/import-export/export', [ImportExportController::class, 'export'])->name('import-export.export');
+        Route::post('/import-export/import', [ImportExportController::class, 'import'])->name('import-export.import');
 
     // ── DASHBOARD ──
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('admin.dashboard');

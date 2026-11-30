@@ -105,15 +105,26 @@
             </select>
         </div>
         <div class="col-md-2">
-            <label style="font-size:11px;font-weight:600;color:#64748b;text-transform:uppercase;">🧭 Direction</label>
-            <select name="directions[]" multiple class="select-multi">
-                @foreach($options['directions'] as $key => $label)
-                    <option value="{{ $key }}" {{ in_array($key, request('directions', [])) ? 'selected' : '' }}>
-                        {{ $label }}
-                    </option>
-                @endforeach
-            </select>
+    <label style="font-size:11px;font-weight:600;color:#64748b;text-transform:uppercase;">
+        🏢 Agence
+    </label>
+
+    @if(auth()->user()->aAccesGlobal())
+        <select name="agences[]" multiple class="select-multi">
+            @foreach($options['agences'] as $agence)
+                <option value="{{ $agence->id }}"
+                    {{ in_array($agence->id, request('agences', [])) ? 'selected' : '' }}>
+                    {{ $agence->nom }}
+                </option>
+            @endforeach
+        </select>
+    @else
+        <div class="form-control form-control-sm"
+             style="background:#f1f5f9;font-weight:600;color:#1e3a5f;">
+            {{ $options['agences']->first()?->nom ?? 'Agence non définie' }}
         </div>
+    @endif
+</div>
     </div>
 
     {{-- ═══ LIGNE 2 : Périodes (séparées) ═══ --}}
@@ -163,7 +174,7 @@
                 @endforeach
 
                 <div style="width:100%;font-size:10px;font-weight:700;color:#0d6efd;margin-top:6px;">📁 Dossier</div>
-                @foreach(['nom_dossier','grand_site_dossier','superficie','direction','statut_dossier'] as $key)
+                @foreach(['nom_dossier','grand_site_dossier','superficie','agence','statut_dossier'] as $key)
                     @if(isset($colonnes[$key]))
                         <label style="font-size:11px;background:#f1f5f9;padding:3px 8px;border-radius:6px;cursor:pointer;">
                             <input type="checkbox" name="colonnes[]" value="{{ $key }}"
@@ -466,14 +477,9 @@
                             @case('nom_dossier')        {{ $d->nom_dossier ?? '-' }} @break
                             @case('grand_site_dossier') {{ $d->grandSite?->nom ?? '-' }} @break
                             @case('superficie')         {{ $d->superficie_voulue ? number_format($d->superficie_voulue,0,',',' ') . ' m²' : '-' }} @break
-                            @case('direction')
-                                {{ match($d->direction) {
-                                    'baffoussam' => 'Baffoussam',
-                                    'bagante'    => 'Bagante',
-                                    'direction_generale' => 'Dir. Générale',
-                                    default => $d->direction ?? '-'
-                                } }}
-                                @break
+                            @case('agence')
+    {{ $d->agence?->nom ?? '-' }}
+    @break
                             @case('statut_dossier')
                                 <span class="badge-etape" style="{{ $etapeStyle }}">{{ $etapeLabel }}</span>
                                 @break

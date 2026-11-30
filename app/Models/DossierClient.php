@@ -12,7 +12,7 @@ class DossierClient extends Model
         'client_id', 'nom_dossier',
         'commercial_id', 'conducteur_id',
         'facilitateur_id', 'agent_commercial_id',
-        'grand_site_id', 'direction',
+        'grand_site_id', 'agence_id',
         'superficie_voulue', 'prix_superficie',
         'prix_technique', 'prix_morcellement','prix_logistique',
         'etape_actuelle',
@@ -234,4 +234,10 @@ public function fraisLogistiquesPayes(): bool
 
     return $totalPaye >= $prixLogistique;
 }
+
+public function agence()
+{
+    return $this->belongsTo(Agence::class);
+}
+
 }

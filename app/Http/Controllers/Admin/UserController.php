@@ -1,36 +1,51 @@
 <?php
+
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Agence;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 
 class UserController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
-        $users = User::orderBy('name')->get();
-        return view('admin.users.index', compact('users'));
+        $agences = Agence::orderBy('nom')->get();
+
+        $users = User::with('agence')
+            ->when($request->filled('agence_id'), fn($q) => $q->where('agence_id', $request->agence_id))
+            ->when($request->filled('role'),      fn($q) => $q->where('role', $request->role))
+            ->orderBy('name')
+            ->get();
+
+        return view('admin.users.index', compact('users', 'agences'));
     }
 
     public function store(Request $request)
     {
         $request->validate([
-            'name'      => 'required|string|max:100',
-            'email'     => 'required|email|unique:users,email',
-            'reference' => 'required|string|unique:users,reference|max:50',
-            'password'  => 'required|string|min:6',
-            'role'      => 'required|in:admin,rh,commercial,geometre,comptable',  // ✅ AJOUTÉ
+            'name'                 => 'required|string|max:100',
+            'email'                => 'required|email|unique:users,email',
+            'reference'            => 'required|string|unique:users,reference|max:50',
+            'password'             => 'required|string|min:6',
+            'role'                 => 'required|in:admin,rh,commercial,geometre,comptable',
+            'agence_id'            => 'nullable|required_if:role,rh,commercial,geometre,comptable|exists:agences,id',
+            'acces_toutes_agences' => 'nullable|boolean',
         ]);
 
+        $accesGlobal = $request->boolean('acces_toutes_agences') || $request->role === 'admin';
+
         User::create([
-            'name'      => $request->name,
-            'email'     => $request->email,
-            'reference' => strtoupper($request->reference),
-            'password'  => Hash::make($request->password),
-            'role'      => $request->role,
-            'actif'     => true,
+            'name'                 => $request->name,
+            'email'                => $request->email,
+            'reference'            => strtoupper($request->reference),
+            'password'             => Hash::make($request->password),
+            'role'                 => $request->role,
+            'actif'                => true,
+            'agence_id'            => $accesGlobal ? null : $request->agence_id,
+            'acces_toutes_agences' => $accesGlobal,
         ]);
 
         return back()->with('success', 'Utilisateur créé avec la référence : ' . strtoupper($request->reference));
@@ -41,18 +56,24 @@ class UserController extends Controller
         $user = User::findOrFail($id);
 
         $request->validate([
-            'name'      => 'required|string|max:100',
-            'email'     => 'required|email|unique:users,email,' . $id,
-            'reference' => 'required|string|unique:users,reference,' . $id . '|max:50',
-            'password'  => 'nullable|string|min:6',
-            'role'      => 'required|in:admin,rh,commercial,geometre,comptable',  // ✅ AJOUTÉ
+            'name'                 => 'required|string|max:100',
+            'email'                => 'required|email|unique:users,email,' . $id,
+            'reference'            => 'required|string|unique:users,reference,' . $id . '|max:50',
+            'password'             => 'nullable|string|min:6',
+            'role'                 => 'required|in:admin,rh,commercial,geometre,comptable',
+            'agence_id'            => 'nullable|required_if:role,rh,commercial,geometre,comptable|exists:agences,id',
+            'acces_toutes_agences' => 'nullable|boolean',
         ]);
 
+        $accesGlobal = $request->boolean('acces_toutes_agences') || $request->role === 'admin';
+
         $data = [
-            'name'      => $request->name,
-            'email'     => $request->email,
-            'reference' => strtoupper($request->reference),
-            'role'      => $request->role,
+            'name'                 => $request->name,
+            'email'                => $request->email,
+            'reference'            => strtoupper($request->reference),
+            'role'                 => $request->role,
+            'agence_id'            => $accesGlobal ? null : $request->agence_id,
+            'acces_toutes_agences' => $accesGlobal,
         ];
 
         if ($request->filled('password')) {

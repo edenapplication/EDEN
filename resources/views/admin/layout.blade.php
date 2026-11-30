@@ -499,10 +499,16 @@
     <a href="{{ route('admin.users.index') }}" class="{{ request()->routeIs('admin.users.*') ? 'active' : '' }}">
         <span>🔑</span> Gestion Accès
     </a>
+    <a href="{{ route('agences.index') }}" class="nav-link">
+        🏢 Agences
+    </a>
     <a href="{{ route('audits.index') }}" class="{{ request()->routeIs('audits.*') ? 'active' : '' }}"
        style="background:linear-gradient(90deg,rgba(220,38,38,0.15),transparent);border-left:3px solid #dc2626;">
         <span>🔍</span> Journal d'audit
     </a>
+    <a href="{{ route('admin.django-sync.index') }}" onclick="fermerSidebar()">
+            <span>🔄</span> Synchronisation Django
+        </a>
 </div>
 @endif
 @if(in_array(auth()->user()->role ?? '', ['admin', 'comptable', 'caissier', 'super_admin']) || (auth()->user()->is_admin ?? false))
@@ -530,7 +536,7 @@
         <div class="nav-section">
 
             {{-- ✅ AFFECTATIONS (BLOCS, LOTS, LISTE) — admin + commercial + géomètre --}}
-            @if(in_array($role, ['admin', 'commercial', 'geometre']))
+            @if(in_array($role, ['admin', 'geometre']))
             <button class="nav-group-btn" onclick="toggleGroup('group-affectations', this)">
                 <span>🗺️ Affectations</span>
                 <span class="chevron">›</span>
@@ -662,10 +668,6 @@
 
         <a href="{{ route('visites.index') }}" onclick="fermerSidebar()">
             <span>🚶</span> Registre des visites
-        </a>
-
-        <a href="{{ route('admin.django-sync.index') }}" onclick="fermerSidebar()">
-            <span>🔄</span> Synchronisation Django
         </a>
 
     </div>
