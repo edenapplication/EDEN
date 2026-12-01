@@ -769,7 +769,8 @@
                                 <div style="font-size:11px;color:#1e3a5f;font-weight:700;margin-bottom:8px;
                                             white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"
                                      title="{{ $d->nom_dossier }}">
-                                    📂 {{ $d->nom_dossier }}
+                                    {{ $d->agence->nom ?? '—' }} ---📂 {{ $d->nom_dossier }}
+                                   
                                     @if($aBonAntidate)
                                         <span class="dossier-antidate-dot"
                                               title="Ce dossier a au moins un bon antidaté"></span>
@@ -778,6 +779,7 @@
                                         ({{ $d->created_at?->format('d/m/Y') ?? '-' }})
                                         · {{ $d->superficie_voulue ? number_format($d->superficie_voulue, 0, ',', ' ') . ' m²' : '-' }}
                                     </span>
+                                    
                                 </div>
 
                                 <div style="display:flex;flex-wrap:wrap;gap:6px;">
