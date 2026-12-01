@@ -460,9 +460,9 @@
                     <div class="info-row"><span>🔗 Facilitateur</span>
                         <span>{{ $dossier->facilitateur?->nom ?? '-' }}</span>
                     </div>
-                    <div class="info-row"><span>🧭 Direction</span>
-                        <span>{{ match($dossier->direction) { 'baffoussam'=>'Baffoussam','bagante'=>'Bagante','direction_generale'=>'Direction Générale',default=>'-' } }}</span>
-                    </div>
+                    <div class="info-row"><span>🏢 Agence</span>
+    <span>{{ $dossier->agence->nom ?? '—' }}</span>
+</div>
                     <div class="info-row">
                         <span>📎 CNI</span>
                         <span>
