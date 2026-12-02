@@ -523,7 +523,8 @@
 @endif
 
         {{-- ✅ AFFECTATION RAPIDE — admin + géomètre (lien direct) --}}
-        @if(in_array($role, ['admin', 'geometre']))
+        @if(in_array($role, ['admin', 'commercial','geometre']))
+        @if(auth()->check() && auth()->user()->aAccesGlobal())
         <div style="padding:4px 0;">
             <a href="{{ route('affectation-rapide.index') }}" onclick="fermerSidebar()"
                class="{{ request()->routeIs('affectation-rapide.*') ? 'active' : '' }}"
@@ -531,6 +532,7 @@
                 <span>🎯</span> Affectation rapide
             </a>
         </div>
+        @endif
         @endif
 
         <div class="nav-section">
