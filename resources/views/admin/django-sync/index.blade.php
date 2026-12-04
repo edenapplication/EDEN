@@ -289,6 +289,7 @@
                         @php
                             $beneficiaire = $item['beneficiaire'];
                             $aff = $item['affichage'];
+                            $sansLot = ($aff['sans_lot'] ?? false) || (($aff['nb_lots'] ?? 0) === 0);
                         @endphp
                         <tr>
                             <td class="td-check">
@@ -327,7 +328,7 @@
                                 @endif
                             </td>
                             <td>
-                                @if($aff['sans_lot'])
+                                @if($sansLot)
                                     <span class="sans-lot-badge">⚠️ Aucun lot affecté</span>
                                 @else
                                     <div class="lots-list">
@@ -343,7 +344,7 @@
                                 @endif
                             </td>
                             <td class="td-right">
-                                @if(!$aff['sans_lot'])
+                                @if(!$sansLot)
                                     <strong style="color:#1e3a5f;">{{ number_format($aff['superficie_totale'], 0, ',', ' ') }} m²</strong>
                                     <div style="font-size:10px;color:#64748b;">{{ $aff['nb_lots'] }} lot(s)</div>
                                 @else
@@ -351,7 +352,7 @@
                                 @endif
                             </td>
                             <td class="td-center">
-                                @if($aff['sans_lot'])
+                                @if($sansLot)
                                     <button class="btn-affecter"
                                             onclick="ouvrirModalAffectation({{ $beneficiaire->id }}, '{{ addslashes($beneficiaire->nom) }}')">
                                         ➕ Affecter des lots
@@ -396,6 +397,7 @@
                         @php
                             $beneficiaire = $item['beneficiaire'];
                             $aff = $item['affichage'];
+                            $sansLot = ($aff['sans_lot'] ?? false) || (($aff['nb_lots'] ?? 0) === 0);
                         @endphp
                         <tr>
                             <td class="td-num"><span class="num-badge">{{ $index + 1 }}</span></td>
@@ -434,7 +436,7 @@
                                 </code>
                             </td>
                             <td>
-                                @if($aff['sans_lot'])
+                                @if($sansLot)
                                     <span class="sans-lot-badge">⚠️ Aucun lot affecté</span>
                                 @else
                                     <div class="lots-list">
@@ -450,7 +452,7 @@
                                 @endif
                             </td>
                             <td class="td-right">
-                                @if(!$aff['sans_lot'])
+                                @if(!$sansLot)
                                     <strong style="color:#1e3a5f;">{{ number_format($aff['superficie_totale'], 0, ',', ' ') }} m²</strong>
                                     <div style="font-size:10px;color:#64748b;">{{ $aff['nb_lots'] }} lot(s)</div>
                                 @else
@@ -458,7 +460,7 @@
                                 @endif
                             </td>
                             <td class="td-center">
-                                @if($aff['sans_lot'])
+                                @if($sansLot)
                                     <button class="btn-affecter"
                                             onclick="ouvrirModalAffectation({{ $beneficiaire->id }}, '{{ addslashes($beneficiaire->nom) }}')">
                                         ➕ Affecter des lots
