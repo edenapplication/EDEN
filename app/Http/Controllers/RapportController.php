@@ -32,121 +32,136 @@ class RapportController extends Controller
         'telephone',
     ];
 
-    private function getOptions(): array
-{
-    $user = $this->utilisateur();
-
-    $agencesQuery = Agence::actif()->orderBy('nom');
-
-    if (!$user->aAccesGlobal()) {
-        $agencesQuery->where('id', $user->agence_id);
-    }
-
-    $clientsQuery = Client::query()
-        ->whereHas('dossiers', function ($q) use ($user) {
-            if (!$user->aAccesGlobal()) {
-                $q->where('agence_id', $user->agence_id);
-            }
-        })
-        ->orderBy('name');
-
-    return [
-        'grandsites' => GrandSite::orderBy('nom')->get(),
-
-        'sites' => Site::with('grandSite')
-            ->orderBy('name')
-            ->get(),
-
-        'tfs' => Tf::with('site')
-            ->orderBy('title')
-            ->get(),
-
-        'clients' => $clientsQuery->get(['id', 'name', 'phone']),
-
-        'agences' => $agencesQuery->get(),
-
-        'etapes' => [
-            'implantation_prevue' => '📍 Implantation prévue',
-            'deja_implante'       => '✅ Déjà implanté',
-            'dossier_technique'   => '📁 Dossier technique',
-            'morcellement'        => '✂️ Morcellement',
-            'non_commence'        => '⭕ Non commencé',
-        ],
-
-        'colonnes' => [
-            // INFORMATIONS PERSONNELLES
-            'client'             => 'Client',
-            'beneficiaire'       => 'Bénéficiaire',
-            'telephone'          => 'Téléphone',
-            'sexe'               => 'Sexe',
-
-            // INFORMATIONS DU DOSSIER
-            'nom_dossier'        => 'Nom Dossier',
-            'grand_site_dossier' => 'GS souhaité',
-            'superficie'         => 'Superficie m²',
-            'agence'             => 'Agence',
-            'statut_dossier'     => 'Étape Bénéf.',
-
-            // ACTEURS
-            'commercial'         => 'Commercial',
-            'facilitateur'       => 'Facilitateur',
-            'chauffeur'          => 'Chauffeur',
-            'agent'              => 'Agent commercial',
-
-            // AFFECTATIONS
-            'grand_site'         => 'Grand Site',
-            'site'               => 'Site',
-            'tf'                 => 'TF',
-            'bloc'               => 'Bloc',
-            'lot'                => 'Lot',
-
-            // PAIEMENTS
-            'prix_superficie'    => 'Prix Superficie',
-            'prix_technique'     => 'Prix Technique',
-            'prix_logistique'    => 'Prix Logistique',
-            'prix_morcellement'  => 'Prix Morcellement',
-            'paye_superficie'    => 'Payé Superficie',
-            'paye_technique'     => 'Payé Technique',
-            'paye_logistique'    => 'Payé Logistique',
-            'paye_morcellement'  => 'Payé Morcellement',
-            'total_paye'         => 'Total Payé',
-            'paiement_periode'   => 'Paiement période',
-            'total_reste'        => 'Total Reste',
-            'progression'        => 'Progression',
-
-            // DATES
-            'date_implantation'  => 'Date Impl. Prévue',
-            'date_deja_implante' => 'Date Déjà Implanté',
-            'date_dossier_tech'  => 'Date Dossier Tech.',
-            'date_morcellement'  => 'Date Morcellement',
-        ],
+    /**
+     * ✅ NOUVEAU — Catégories disponibles pour le PDF « Meilleurs par catégorie »
+     */
+    private const CATEGORIES_MEILLEURS = [
+        'commercial'   => 'Commercial',
+        'facilitateur' => 'Facilitateur',
+        'chauffeur'    => 'Chauffeur',
+        'agent'        => 'Agent commercial',
+        'site'         => 'Site',
+        'tf'           => 'TF',
+        'agence'       => 'Agence',
+        'sexe'         => 'Sexe',
     ];
-}
+
+    private function getOptions(): array
+    {
+        $user = $this->utilisateur();
+
+        $agencesQuery = Agence::actif()->orderBy('nom');
+
+        if (!$user->aAccesGlobal()) {
+            $agencesQuery->where('id', $user->agence_id);
+        }
+
+        $clientsQuery = Client::query()
+            ->whereHas('dossiers', function ($q) use ($user) {
+                if (!$user->aAccesGlobal()) {
+                    $q->where('agence_id', $user->agence_id);
+                }
+            })
+            ->orderBy('name');
+
+        return [
+            'grandsites' => GrandSite::orderBy('nom')->get(),
+
+            'sites' => Site::with('grandSite')
+                ->orderBy('name')
+                ->get(),
+
+            'tfs' => Tf::with('site')
+                ->orderBy('title')
+                ->get(),
+
+            'clients' => $clientsQuery->get(['id', 'name', 'phone']),
+
+            'agences' => $agencesQuery->get(),
+
+            'etapes' => [
+                'implantation_prevue' => '📍 Implantation prévue',
+                'deja_implante'       => '✅ Déjà implanté',
+                'dossier_technique'   => '📁 Dossier technique',
+                'morcellement'        => '✂️ Morcellement',
+                'non_commence'        => '⭕ Non commencé',
+            ],
+
+            // ✅ NOUVEAU
+            'categories_meilleurs' => self::CATEGORIES_MEILLEURS,
+
+            'colonnes' => [
+                // INFORMATIONS PERSONNELLES
+                'client'             => 'Client',
+                'beneficiaire'       => 'Bénéficiaire',
+                'telephone'          => 'Téléphone',
+                'sexe'               => 'Sexe',
+
+                // INFORMATIONS DU DOSSIER
+                'nom_dossier'        => 'Nom Dossier',
+                'grand_site_dossier' => 'GS souhaité',
+                'superficie'         => 'Superficie m²',
+                'agence'             => 'Agence',
+                'statut_dossier'     => 'Étape Bénéf.',
+
+                // ACTEURS
+                'commercial'         => 'Commercial',
+                'facilitateur'       => 'Facilitateur',
+                'chauffeur'          => 'Chauffeur',
+                'agent'              => 'Agent commercial',
+
+                // AFFECTATIONS
+                'grand_site'         => 'Grand Site',
+                'site'               => 'Site',
+                'tf'                 => 'TF',
+                'bloc'               => 'Bloc',
+                'lot'                => 'Lot',
+
+                // PAIEMENTS
+                'prix_superficie'    => 'Prix Superficie',
+                'prix_technique'     => 'Prix Technique',
+                'prix_logistique'    => 'Prix Logistique',
+                'prix_morcellement'  => 'Prix Morcellement',
+                'paye_superficie'    => 'Payé Superficie',
+                'paye_technique'     => 'Payé Technique',
+                'paye_logistique'    => 'Payé Logistique',
+                'paye_morcellement'  => 'Payé Morcellement',
+                'total_paye'         => 'Total Payé',
+                'paiement_periode'   => 'Paiement période',
+                'total_reste'        => 'Total Reste',
+                'progression'        => 'Progression',
+
+                // DATES
+                'date_implantation'  => 'Date Impl. Prévue',
+                'date_deja_implante' => 'Date Déjà Implanté',
+                'date_dossier_tech'  => 'Date Dossier Tech.',
+                'date_morcellement'  => 'Date Morcellement',
+            ],
+        ];
+    }
 
     private function getDossiers(Request $request)
     {
         $query = DossierClient::with([
-    'client',
-    'agence',
-    'commercial',
-    'conducteur',
-    'facilitateur',
-    'agentCommercial',
-    'grandSite',
-    'paiements',
-    'paiementsTechniques',
-    'paiementsMorcellements',
-    'paiementsLogistiques',
-    'beneficiaires',
-    'affectations.grandSite',
-    'affectations.bloc',
-    'affectations.lot',
-    'bons',
-]);
+            'client',
+            'agence',
+            'commercial',
+            'conducteur',
+            'facilitateur',
+            'agentCommercial',
+            'grandSite',
+            'paiements',
+            'paiementsTechniques',
+            'paiementsMorcellements',
+            'paiementsLogistiques',
+            'beneficiaires',
+            'affectations.grandSite',
+            'affectations.bloc',
+            'affectations.lot',
+            'bons',
+        ]);
 
-$query = $this->appliquerFiltreAgence($query, $request);
-
-        
+        $query = $this->appliquerFiltreAgence($query, $request);
 
         // ── Filtre grand site souhaité ──
         if ($request->filled('grand_sites') && is_array($request->grand_sites) && count($request->grand_sites) > 0) {
@@ -219,7 +234,7 @@ $query = $this->appliquerFiltreAgence($query, $request);
             });
         }
 
-        // ✅ NOUVEAU : Filtre PÉRIODE ÉTAPE BÉNÉFICIAIRE (toutes les étapes)
+        // ✅ Filtre PÉRIODE ÉTAPE BÉNÉFICIAIRE (toutes les étapes)
         if ($request->filled('etape_debut') || $request->filled('etape_fin')) {
             $dateDebutEtape = $request->filled('etape_debut') ? $request->etape_debut : null;
             $dateFinEtape   = $request->filled('etape_fin')   ? $request->etape_fin   : null;
@@ -513,6 +528,180 @@ $query = $this->appliquerFiltreAgence($query, $request);
         }
     }
 
+    /**
+     * ✅ NOUVEAU — PDF « Meilleurs par catégorie ».
+     * Pour chaque catégorie cochée : classement du plus grand au plus petit
+     * nombre de dossiers liés. Les filtres du rapport sont appliqués.
+     */
+    public function exportMeilleurs(Request $request)
+    {
+        $request->validate([
+            'categories_meilleurs'   => ['required', 'array', 'min:1'],
+            'categories_meilleurs.*' => ['in:' . implode(',', array_keys(self::CATEGORIES_MEILLEURS))],
+            'top'                    => ['nullable', 'integer', 'in:0,3,5,10,20'],
+        ], [
+            'categories_meilleurs.required' => 'Sélectionnez au moins une catégorie.',
+            'categories_meilleurs.min'      => 'Sélectionnez au moins une catégorie.',
+        ]);
+
+        // On garde l'ordre défini dans la constante
+        $categories = array_values(array_intersect(
+            array_keys(self::CATEGORIES_MEILLEURS),
+            $request->categories_meilleurs
+        ));
+
+        $top      = (int) $request->input('top', 0);
+        $dossiers = $this->getDossiers($request);
+
+        $resultats = $this->calculerMeilleurs($dossiers, $categories, $top);
+
+        $periode = null;
+        if ($request->filled('date_debut') || $request->filled('date_fin')) {
+            $debut = $request->filled('date_debut') ? \Carbon\Carbon::parse($request->date_debut)->format('d/m/Y') : '…';
+            $fin   = $request->filled('date_fin')   ? \Carbon\Carbon::parse($request->date_fin)->format('d/m/Y')   : '…';
+            $periode = "Période paiements : du {$debut} au {$fin}";
+        }
+
+        $pdf = Pdf::loadView('admin.rapport.meilleurs', [
+            'resultats'     => $resultats,
+            'totalDossiers' => $dossiers->count(),
+            'top'           => $top,
+            'periode'       => $periode,
+            'genereLe'      => now()->format('d/m/Y à H:i'),
+        ])->setPaper('a4', 'portrait');
+
+        return $pdf->download('meilleurs_par_categorie_' . now()->format('Y-m-d') . '.pdf');
+    }
+
+    /**
+     * ✅ NOUVEAU — Calcule le classement de chaque catégorie.
+     */
+    private function calculerMeilleurs($dossiers, array $categories, int $top = 0): array
+    {
+        // Relations nécessaires pour Site et TF (non chargées par getDossiers)
+        $dossiers->loadMissing(['affectations.site', 'affectations.tf', 'beneficiaires', 'client']);
+
+        $resultats = [];
+
+        foreach ($categories as $cat) {
+            $compteurs = [];
+            $sans      = 0;
+
+            foreach ($dossiers as $d) {
+                $cibles = $this->extraireCibles($d, $cat);
+
+                if (empty($cibles)) {
+                    $sans++;
+                    continue;
+                }
+
+                // Chaque dossier compte une seule fois par cible
+                foreach ($cibles as $cle => $nom) {
+                    if (!isset($compteurs[$cle])) {
+                        $compteurs[$cle] = ['nom' => $nom, 'nb' => 0];
+                    }
+                    $compteurs[$cle]['nb']++;
+                }
+            }
+
+            $liste = array_values($compteurs);
+
+            // Tri : plus de dossiers d'abord, puis ordre alphabétique
+            usort($liste, function ($a, $b) {
+                return ($b['nb'] <=> $a['nb']) ?: strnatcasecmp($a['nom'], $b['nom']);
+            });
+
+            // Rang (les ex-aequo partagent le même rang)
+            $rang = 0;
+            $prec = null;
+            foreach ($liste as $i => &$ligne) {
+                if ($ligne['nb'] !== $prec) {
+                    $rang = $i + 1;
+                    $prec = $ligne['nb'];
+                }
+                $ligne['rang'] = $rang;
+            }
+            unset($ligne);
+
+            $nbEntites = count($liste);
+            $max       = $nbEntites > 0 ? $liste[0]['nb'] : 0;
+
+            if ($top > 0) {
+                $liste = array_slice($liste, 0, $top);
+            }
+
+            $resultats[] = [
+                'cle'       => $cat,
+                'label'     => self::CATEGORIES_MEILLEURS[$cat],
+                'lignes'    => $liste,
+                'max'       => $max,
+                'nb_entites' => $nbEntites,
+                'sans'      => $sans,
+            ];
+        }
+
+        return $resultats;
+    }
+
+    /**
+     * ✅ NOUVEAU — Retourne les cibles [clé => nom] d'un dossier pour une catégorie.
+     */
+    private function extraireCibles($d, string $cat): array
+    {
+        switch ($cat) {
+            case 'commercial':
+                return $d->commercial ? [$d->commercial->id => $d->commercial->name] : [];
+
+            case 'facilitateur':
+                return $d->facilitateur ? [$d->facilitateur->id => $d->facilitateur->nom] : [];
+
+            case 'chauffeur':
+                return $d->conducteur ? [$d->conducteur->id => $d->conducteur->nom] : [];
+
+            case 'agent':
+                return $d->agentCommercial ? [$d->agentCommercial->id => $d->agentCommercial->nom] : [];
+
+            case 'agence':
+                return $d->agence ? [$d->agence->id => $d->agence->nom] : [];
+
+            case 'site':
+                return $d->affectations
+                    ->where('statut', 'actif')
+                    ->filter(fn ($a) => $a->site)
+                    ->mapWithKeys(fn ($a) => [$a->site->id => $a->site->name])
+                    ->all();
+
+            case 'tf':
+                return $d->affectations
+                    ->where('statut', 'actif')
+                    ->filter(fn ($a) => $a->tf)
+                    ->mapWithKeys(fn ($a) => [$a->tf->id => $a->tf->title])
+                    ->all();
+
+            case 'sexe':
+                $labels = ['masculin' => 'Masculin', 'feminin' => 'Féminin'];
+                $sexes  = [];
+
+                if ($d->beneficiaires->isNotEmpty()) {
+                    foreach ($d->beneficiaires as $benef) {
+                        $s = $benef->sexe ?: $d->client?->sexe;
+                        if (isset($labels[$s])) {
+                            $sexes[$s] = $labels[$s];
+                        }
+                    }
+                } else {
+                    $s = $d->client?->sexe;
+                    if (isset($labels[$s])) {
+                        $sexes[$s] = $labels[$s];
+                    }
+                }
+
+                return $sexes;
+        }
+
+        return [];
+    }
+
     private function exportCsv($dossiers, $totaux, $colonnesChoisies, array $paiementsPeriode = [])
     {
         $allColonnes = $this->getOptions()['colonnes'];
@@ -647,7 +836,7 @@ $query = $this->appliquerFiltreAgence($query, $request);
                             'total_reste'        => $totalReste,
                             'progression'        => $progression . '%',
                             'date_implantation'  => $benef->implantation_prevue?->format('d/m/Y') ?? '-',
-                            'date_deja_implante' => $benef->deja_implante?->format('d/m/Y') ?? '-',   // ✅
+                            'date_deja_implante' => $benef->deja_implante?->format('d/m/Y') ?? '-',
                             'date_dossier_tech'  => $benef->dossier_technique?->format('d/m/Y') ?? '-',
                             'date_morcellement'  => $benef->morcellement?->format('d/m/Y') ?? '-',
                             default              => '-',
@@ -666,39 +855,39 @@ $query = $this->appliquerFiltreAgence($query, $request);
     }
 
     private function utilisateur()
-{
-    $user = auth()->user();
+    {
+        $user = auth()->user();
 
-    if (!$user) {
-        abort(403, 'Accès non autorisé.');
-    }
-
-    if (!$user->aAccesGlobal() && !$user->agence_id) {
-        abort(403, 'Votre compte n’est associé à aucune agence.');
-    }
-
-    return $user;
-}
-
-private function appliquerFiltreAgence($query, Request $request)
-{
-    $user = $this->utilisateur();
-
-    // Admin ou accès global
-    if ($user->aAccesGlobal()) {
-        if (
-            $request->filled('agences') &&
-            is_array($request->agences) &&
-            count($request->agences) > 0
-        ) {
-            $query->whereIn('agence_id', $request->agences);
+        if (!$user) {
+            abort(403, 'Accès non autorisé.');
         }
 
-        return $query;
+        if (!$user->aAccesGlobal() && !$user->agence_id) {
+            abort(403, 'Votre compte n’est associé à aucune agence.');
+        }
+
+        return $user;
     }
 
-    // Utilisateur ordinaire : son agence uniquement
-    return $query->where('agence_id', $user->agence_id);
-}
+    private function appliquerFiltreAgence($query, Request $request)
+    {
+        $user = $this->utilisateur();
+
+        // Admin ou accès global
+        if ($user->aAccesGlobal()) {
+            if (
+                $request->filled('agences') &&
+                is_array($request->agences) &&
+                count($request->agences) > 0
+            ) {
+                $query->whereIn('agence_id', $request->agences);
+            }
+
+            return $query;
+        }
+
+        // Utilisateur ordinaire : son agence uniquement
+        return $query->where('agence_id', $user->agence_id);
+    }
 
 }

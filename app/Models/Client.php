@@ -142,5 +142,10 @@ class Client extends Model
     {
         return $query->where('is_new', false);
     }
+
+    public function beneficiaires()
+{
+    return $this->hasMany(Beneficiaire::class, 'client_id');
+}
     
 }

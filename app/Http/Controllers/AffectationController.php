@@ -1661,72 +1661,98 @@ private function buildModificationLotsMessage(
     // ============================================================
     // ✅ AFFECTATION RAPIDE — Recherche unifiée
     // ============================================================
-    public function rechercherPersonne(Request $request)
-    {
-        $q = trim($request->input('q', ''));
+    
+public function rechercherPersonne(Request $request)
+{
+    $q = trim($request->input('q', ''));
 
-        if (strlen($q) < 2) {
-            return response()->json(['success' => true, 'resultats' => []]);
-        }
-
-        $resultats = [];
-
-        $clientsQuery = Client::where(function ($query) use ($q) {
-                $query->where('name', 'LIKE', "%{$q}%")
-                      ->orWhere('phone', 'LIKE', "%{$q}%");
-            })
-            ->with(['dossiers.grandSite'])
-            ->limit(10)
-            ->get();
-
-        foreach ($clientsQuery as $client) {
-            $dejaBenef = Beneficiaire::where('client_id', $client->id)->exists();
-
-            $resultats[] = [
-                'type'        => 'client',
-                'id'          => $client->id,
-                'nom'         => $client->name,
-                'telephone'   => $client->phone,
-                'is_benef'    => $dejaBenef,
-                'nb_dossiers' => $client->dossiers->count(),
-                'dossiers'    => $client->dossiers->map(fn ($d) => [
-                    'id'         => $d->id,
-                    'nom'        => $d->nom_dossier,
-                    'grand_site' => $d->grandSite?->nom,
-                ])->values(),
-            ];
-        }
-
-        $benefQuery = Beneficiaire::where(function ($query) use ($q) {
-                $query->where('nom', 'LIKE', "%{$q}%")
-                      ->orWhere('telephone', 'LIKE', "%{$q}%");
-            })
-            ->with(['dossier.grandSite'])
-            ->limit(10)
-            ->get();
-
-        foreach ($benefQuery as $benef) {
-            if (collect($resultats)->where('type', 'client')->where('id', $benef->client_id)->isNotEmpty()) {
-                continue;
-            }
-
-            $resultats[] = [
-                'type'        => 'beneficiaire',
-                'id'          => $benef->id,
-                'nom'         => $benef->nom,
-                'telephone'   => $benef->telephone,
-                'is_benef'    => true,
-                'nb_dossiers' => 1,
-                'dossiers'    => [[
-                    'id'         => $benef->dossier?->id,
-                    'nom'        => $benef->dossier?->nom_dossier,
-                    'grand_site' => $benef->dossier?->grandSite?->nom,
-                ]],
-            ];
-        }
-
-        return response()->json(['success' => true, 'resultats' => $resultats]);
+    if (strlen($q) < 2) {
+        return response()->json([
+            'success' => true,
+            'resultats' => []
+        ]);
     }
+
+    $resultats = [];
+
+    // ============================================================
+    // RECHERCHE DES CLIENTS
+    // ============================================================
+
+    $clientsQuery = Client::where(function ($query) use ($q) {
+            $query->where('name', 'LIKE', "%{$q}%")
+                  ->orWhere('phone', 'LIKE', "%{$q}%");
+        })
+        ->with(['dossiers.grandSite'])
+        ->limit(10)
+        ->get();
+
+    foreach ($clientsQuery as $client) {
+
+        $dejaBenef = Beneficiaire::where('client_id', $client->id)->exists();
+
+        $resultats[] = [
+            'type'        => 'client',
+            'id'          => $client->id,
+            'nom'         => $client->name,
+            'telephone'   => $client->phone,
+            'nom_client'  => $client->name,
+            'is_benef'    => $dejaBenef,
+            'nb_dossiers' => $client->dossiers->count(),
+
+            'dossiers' => $client->dossiers->map(fn ($d) => [
+                'id'         => $d->id,
+                'nom'        => $d->nom_dossier,
+                'grand_site' => $d->grandSite?->nom,
+            ])->values(),
+        ];
+    }
+
+    // ============================================================
+    // RECHERCHE DES BÉNÉFICIAIRES
+    // ============================================================
+
+    $benefQuery = Beneficiaire::where(function ($query) use ($q) {
+            $query->where('nom', 'LIKE', "%{$q}%")
+                  ->orWhere('telephone', 'LIKE', "%{$q}%");
+        })
+        ->with(['dossier.grandSite', 'dossier.client'])
+        ->limit(10)
+        ->get();
+
+    foreach ($benefQuery as $benef) {
+
+        // Éviter de retourner deux fois une même personne
+        if (collect($resultats)
+            ->where('type', 'client')
+            ->where('id', $benef->client_id)
+            ->isNotEmpty()) {
+            continue;
+        }
+
+        $resultats[] = [
+            'type'        => 'beneficiaire',
+            'id'          => $benef->id,
+            'nom'         => $benef->nom,
+            'telephone'   => $benef->telephone,
+            'nom_client'  => $benef->dossier?->client?->name,
+            'is_benef'    => true,
+            'nb_dossiers' => 1,
+
+            'dossiers' => [[
+                'id'         => $benef->dossier?->id,
+                'nom'        => $benef->dossier?->nom_dossier,
+                'grand_site' => $benef->dossier?->grandSite?->nom,
+            ]],
+        ];
+    }
+
+    return response()->json([
+        'success'   => true,
+        'resultats' => $resultats
+    ]);
+}
+
 
     // ============================================================
     // ✅ AFFECTATION RAPIDE — Affecter

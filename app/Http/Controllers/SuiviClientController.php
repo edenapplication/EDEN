@@ -350,44 +350,56 @@ class SuiviClientController extends Controller
     |--------------------------------------------------------------------------
     */
 
-    public function index(Request $request)
-    {
-        $query = Client::query()
-            ->whereHas('dossiers', function ($q) {
+    
+public function index(Request $request)
+{
+    $query = Client::query()
+        ->where(function ($query) {
+            // Clients ayant au moins un dossier autorisé
+            $query->whereHas('dossiers', function ($q) {
                 $this->scopeDossiers($q);
             })
-            ->with([
-                'dossiers' => function ($q) {
-                    $this->scopeDossiers($q);
 
-                    $q->with([
-                        'grandSite',
-                        'paiements',
-                        'paiementsTechniques',
-                        'paiementsMorcellements',
-                        'paiementsLogistiques',
-                        'affectations.grandSite',
-                        'affectations.bloc',
-                        'affectations.lot',
-                        'affectations.beneficiaire',
-                        'beneficiaires',
-                        'beneficiaires.affectations.grandSite',
-                        'beneficiaires.affectations.bloc',
-                        'beneficiaires.affectations.lot',
-                        'bons',
-                    ]);
-                },
-            ])
-            ->orderByDesc('created_at');
+            // OU clients dont un bénéficiaire possède un nom correspondant
+            ->orWhereHas('dossiers', function ($q) {
+                $this->scopeDossiers($q);
 
-        $this->appliquerFiltres($query, $request);
+                $q->whereHas('beneficiaires');
+            });
+        })
+        ->with([
+            'dossiers' => function ($q) {
+                $this->scopeDossiers($q);
 
-        $clients = $query->get();
+                $q->with([
+                    'grandSite',
+                    'paiements',
+                    'paiementsTechniques',
+                    'paiementsMorcellements',
+                    'paiementsLogistiques',
+                    'affectations.grandSite',
+                    'affectations.bloc',
+                    'affectations.lot',
+                    'affectations.beneficiaire',
+                    'beneficiaires',
+                    'beneficiaires.affectations.grandSite',
+                    'beneficiaires.affectations.bloc',
+                    'beneficiaires.affectations.lot',
+                    'bons',
+                ]);
+            },
+        ])
+        ->orderByDesc('created_at');
 
-        $grandSites = GrandSite::orderBy('nom')->get();
+    $this->appliquerFiltres($query, $request);
 
-        return view('admin.suivi_client.index', compact('clients', 'grandSites'));
-    }
+    $clients = $query->get();
+
+    $grandSites = GrandSite::orderBy('nom')->get();
+
+    return view('admin.suivi_client.index', compact('clients', 'grandSites'));
+}
+
 
     /*
     |--------------------------------------------------------------------------

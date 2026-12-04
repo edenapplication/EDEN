@@ -703,26 +703,33 @@ function afficherResultats(resultats) {
     }
 
     container.innerHTML = resultats.map((r, i) => {
-        const badgeType = r.type === 'client'
-            ? `<span class="ar-badge client">👤 Client</span>`
-            : `<span class="ar-badge benef">👥 Bénéficiaire</span>`;
+    const badgeType = r.type === 'client'
+        ? `<span class="ar-badge client">👤 Client</span>`
+        : `<span class="ar-badge benef">👥 Bénéficiaire</span>`;
 
-        const tel = r.telephone ? `📞 ${r.telephone}` : '';
+    const tel = r.telephone ? `📞 ${r.telephone}` : '';
 
-        return `
-            <div class="ar-resultat-item" data-index="${i}">
-                <div>
-                    <div style="font-weight:700;color:#1e3a5f;font-size:14px;">
-                        ${r.nom} ${badgeType}
-                    </div>
-                    <div style="font-size:12px;color:#64748b;margin-top:4px;">
-                        ${tel} · 📂 ${r.nb_dossiers} dossier(s)
-                    </div>
+    const nomClient = r.type === 'beneficiaire' && r.nom_client
+        ? ` <span style="font-weight:700;color:#1e3a5f;font-size:14px;">— Dossier de : ${r.nom_client}</span>`
+        : '';
+
+    return `
+        <div class="ar-resultat-item" data-index="${i}">
+            <div>
+                <div style="font-weight:700;color:#1e3a5f;font-size:14px;">
+                    ${r.nom} ${badgeType}${nomClient}
                 </div>
-                <div style="color:#94a3b8;font-size:18px;">›</div>
+
+                <div style="font-size:12px;color:#64748b;margin-top:4px;">
+                    ${tel} · 📂 ${r.nb_dossiers} dossier(s)
+                </div>
             </div>
-        `;
-    }).join('');
+
+            <div style="color:#94a3b8;font-size:18px;">›</div>
+        </div>
+    `;
+}).join('');
+
 
     container.querySelectorAll('.ar-resultat-item').forEach((el, i) => {
         el.addEventListener('click', () => choisirPersonne(resultats[i], el));
@@ -751,21 +758,36 @@ function choisirPersonne(personne, el) {
     document.getElementById('step-3').classList.remove('active', 'done');
 
     const badgeType = personne.type === 'client'
-        ? `<span class="ar-badge client">👤 Client</span>`
-        : `<span class="ar-badge benef">👥 Bénéficiaire</span>`;
+    ? `<span class="ar-badge client">👤 Client</span>`
+    : `<span class="ar-badge benef">👥 Bénéficiaire</span>`;
 
-    document.getElementById('ar-personne-selected').innerHTML = `
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
-            <div>
-                <strong style="font-size:14px;">${personne.nom}</strong> ${badgeType}
-                ${personne.telephone ? `<span style="color:#64748b;font-size:12px;"> · 📞 ${personne.telephone}</span>` : ''}
-            </div>
-            <button onclick="resetEtapes()" style="background:none;border:1.5px solid #cbd5e1;
-                    border-radius:6px;padding:4px 10px;font-size:11px;color:#64748b;cursor:pointer;">
-                ✕ Changer
-            </button>
+const nomClient = personne.type === 'beneficiaire' && personne.nom_client
+    ? `
+        <div style="color:#64748b;font-size:12px;margin-top:5px;">
+            👤 Client lié : <strong>${personne.nom_client}</strong>
         </div>
-    `;
+      `
+    : '';
+
+document.getElementById('ar-personne-selected').innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+        <div>
+            <strong style="font-size:14px;">${personne.nom}</strong> ${badgeType}
+
+            ${personne.telephone
+                ? `<span style="color:#64748b;font-size:12px;"> · 📞 ${personne.telephone}</span>`
+                : ''
+            }
+
+            ${nomClient}
+        </div>
+
+        <button onclick="resetEtapes()" style="background:none;border:1.5px solid #cbd5e1;
+                border-radius:6px;padding:4px 10px;font-size:11px;color:#64748b;cursor:pointer;">
+            ✕ Changer
+        </button>
+    </div>
+`;
 
     const alerte = document.getElementById('ar-alerte-conversion');
     if (personne.type === 'client' && !personne.is_benef) {

@@ -615,6 +615,7 @@
     <div class="client-card"
          data-nom="{{ strtolower($client->name) }}"
          data-phone="{{ $client->phone }}"
+         data-beneficiaires="{{ strtolower($client->dossiers->flatMap(fn($d) => $d->beneficiaires->pluck('nom'))->filter()->unique()->implode(' ')) }}"
          data-is-new="{{ $client->is_new ? 'true' : 'false' }}"
          data-sex="{{ $client->sexe ?? 'non_renseigne' }}"
          data-id="{{ $client->id }}">
@@ -2085,27 +2086,46 @@ function showToast(message, type = 'info') {
 // ════════════════════════════════════════════════════════════════
 // FILTRAGE DYNAMIQUE
 // ════════════════════════════════════════════════════════════════
+
 function filtrerClients(terme) {
     const t = terme.trim().toLowerCase();
     const cards = document.querySelectorAll('#liste-clients .client-card');
+
     let visible = 0;
     let nouveaux = 0;
 
     cards.forEach(card => {
-        const nom = card.dataset.nom || '';
-        const phone = card.dataset.phone || '';
+        const nom = (card.dataset.nom || '').toLowerCase();
+        const phone = (card.dataset.phone || '').toLowerCase();
+        const beneficiaires = (card.dataset.beneficiaires || '').toLowerCase();
+
         const isNew = card.dataset.isNew === 'true';
-        const match = !t || nom.includes(t) || phone.includes(t);
+
+        const match = !t ||
+            nom.includes(t) ||
+            phone.includes(t) ||
+            beneficiaires.includes(t);
+
         card.style.display = match ? '' : 'none';
-        if (match) { visible++; if (isNew) nouveaux++; }
+
+        if (match) {
+            visible++;
+            if (isNew) nouveaux++;
+        }
 
         const nomSpan = card.querySelector('.client-nom > span:first-child');
+
         if (nomSpan) {
             if (!nomSpan.dataset.original) {
                 nomSpan.dataset.original = nomSpan.textContent;
             }
-            if (match && t) {
-                const regex = new RegExp(`(${t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi');
+
+            if (match && t && nom.includes(t)) {
+                const regex = new RegExp(
+                    `(${t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`,
+                    'gi'
+                );
+
                 nomSpan.innerHTML = nomSpan.dataset.original.replace(
                     regex,
                     '<span class="highlight">$1</span>'
@@ -2117,10 +2137,15 @@ function filtrerClients(terme) {
     });
 
     const compteur = document.getElementById('compteur-clients');
+
     if (compteur) {
-        compteur.innerHTML = `${visible} client(s) <span style="margin-left:10px;color:#10b981;">🆕 ${nouveaux} nouveau(x)</span>`;
+        compteur.innerHTML = `${visible} client(s)
+            <span style="margin-left:10px;color:#10b981;">
+                🆕 ${nouveaux} nouveau(x)
+            </span>`;
     }
 }
+
 
 function appliquerFiltresServeur() {
     const du = document.getElementById('filtre-du')?.value;

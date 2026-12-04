@@ -12,15 +12,68 @@
 .kpi-box { background:white; border-radius:10px; padding:14px; text-align:center; box-shadow:0 2px 8px rgba(0,0,0,0.06); border-top:3px solid var(--accent); }
 .kpi-box .val { font-size:20px; font-weight:800; color:var(--primary); }
 .kpi-box .lbl { font-size:10px; color:#64748b; text-transform:uppercase; font-weight:600; }
-.rapport-table-wrap { overflow-x:auto; border-radius:10px; box-shadow:0 2px 10px rgba(0,0,0,0.06); }
-.rapport-table { width:100%; border-collapse:collapse; font-size:11px; background:white; }
-.rapport-table thead tr { background:var(--primary); color:white; }
-.rapport-table thead th { padding:8px 6px; font-weight:600; white-space:nowrap; text-align:left; }
+
+/* ═══ TABLEAU : défilement interne (horizontal + vertical) ═══ */
+.rapport-table-wrap {
+    overflow: auto;
+    max-height: 75vh;
+    border-radius: 10px;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.06);
+    background: white;
+}
+.rapport-table { width:100%; border-collapse:separate; border-spacing:0; font-size:11px; background:white; }
+
+/* En-tête figé en haut */
+.rapport-table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    background: var(--primary);
+    color: white;
+    padding: 8px 6px;
+    font-weight: 600;
+    white-space: nowrap;
+    text-align: left;
+}
+
+/* Lignes */
+.rapport-table tbody tr { background:#fff; }
 .rapport-table tbody tr:nth-child(even) { background:#f8fafc; }
 .rapport-table tbody tr:hover { background:#eff6ff; }
 .rapport-table tbody td { padding:6px; border-bottom:1px solid var(--border); white-space:nowrap; }
-.rapport-table tfoot td { background:var(--primary); color:white; font-weight:700; padding:8px 6px; }
+
+/* Ligne TOTAUX figée en bas */
+.rapport-table tfoot td {
+    position: sticky;
+    bottom: 0;
+    z-index: 3;
+    background: var(--primary);
+    color: white;
+    font-weight: 700;
+    padding: 8px 6px;
+    white-space: nowrap;
+}
+
+/* Colonne # figée à gauche */
+.rapport-table thead th:first-child,
+.rapport-table tbody td:first-child,
+.rapport-table tfoot td:first-child {
+    position: sticky;
+    left: 0;
+}
+.rapport-table tbody td:first-child { background: inherit; z-index: 1; font-weight: 700; color: #64748b; }
+.rapport-table thead th:first-child,
+.rapport-table tfoot td:first-child { z-index: 4; }
+
 .save-section { background:#f0fdf4; border:1px solid #bbf7d0; border-radius:10px; padding:16px; margin-bottom:16px; }
+
+.meilleurs-section { background:#faf5ff; border:1px solid #e9d5ff; border-radius:10px; padding:16px; margin-bottom:16px; }
+.meilleurs-section h6 { font-weight:800; color:#7c3aed; margin-bottom:4px; }
+.meilleurs-section .cat-choix { display:flex; flex-wrap:wrap; gap:6px; margin:10px 0; }
+.meilleurs-section .cat-choix label { font-size:12px; background:white; border:1.5px solid #e9d5ff; padding:4px 10px; border-radius:6px; cursor:pointer; }
+.meilleurs-section .cat-choix label:hover { border-color:#7c3aed; }
+.btn-meilleurs { background:#7c3aed; color:white; padding:8px 16px; border-radius:8px; border:none; font-weight:600; font-size:13px; cursor:pointer; }
+.btn-meilleurs:hover { background:#6d28d9; }
 
 .recap-section { background:white; border-radius:12px; padding:20px; box-shadow:0 2px 10px rgba(0,0,0,0.06); margin-bottom:20px; }
 .recap-grid { display:grid; grid-template-columns:repeat(4, 1fr); gap:14px; }
@@ -391,6 +444,47 @@
         </form>
     </div>
 
+    {{-- PDF MEILLEURS PAR CATÉGORIE --}}
+    <div class="meilleurs-section">
+        <form method="POST" action="{{ route('rapport.meilleurs') }}" id="form-meilleurs">
+            @csrf
+            @foreach(request()->all() as $k => $v)
+                @if(is_array($v))
+                    @foreach($v as $vi) <input type="hidden" name="{{ $k }}[]" value="{{ $vi }}"> @endforeach
+                @else
+                    <input type="hidden" name="{{ $k }}" value="{{ $v }}">
+                @endif
+            @endforeach
+
+            <h6>🏆 PDF « Meilleurs par catégorie »</h6>
+            <div style="font-size:11px;color:#64748b;">
+                Classement du plus grand au plus petit nombre de dossiers liés, pour chaque catégorie cochée.
+                Les filtres ci-dessus sont appliqués.
+            </div>
+
+            <div class="cat-choix">
+                @foreach($options['categories_meilleurs'] as $key => $label)
+                    <label>
+                        <input type="checkbox" name="categories_meilleurs[]" value="{{ $key }}" class="cat-meilleurs-cb">
+                        {{ $label }}
+                    </label>
+                @endforeach
+                <label style="border-style:dashed;" onclick="toutCocherMeilleurs()">☑ Tout cocher / décocher</label>
+            </div>
+
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <select name="top" class="form-control form-control-sm" style="width:auto;min-width:180px;">
+                    <option value="0">Classement complet</option>
+                    <option value="3">Top 3</option>
+                    <option value="5">Top 5</option>
+                    <option value="10">Top 10</option>
+                    <option value="20">Top 20</option>
+                </select>
+                <button type="submit" class="btn-meilleurs">🏆 Télécharger le PDF</button>
+            </div>
+        </form>
+    </div>
+
     {{-- TABLEAU — 1 LIGNE PAR BÉNÉFICIAIRE --}}
     <div class="rapport-table-wrap">
     <table class="rapport-table">
@@ -633,6 +727,21 @@
 document.getElementById('form-pdf')?.addEventListener('submit', function() {
     document.getElementById('pdf-titre').value = document.getElementById('input-titre')?.value ?? '';
     document.getElementById('pdf-desc').value  = document.getElementById('input-desc')?.value  ?? '';
+});
+
+// PDF Meilleurs par catégorie
+function toutCocherMeilleurs() {
+    const cbs = document.querySelectorAll('.cat-meilleurs-cb');
+    const tousCoches = Array.from(cbs).every(cb => cb.checked);
+    cbs.forEach(cb => cb.checked = !tousCoches);
+}
+
+document.getElementById('form-meilleurs')?.addEventListener('submit', function(e) {
+    const nb = document.querySelectorAll('.cat-meilleurs-cb:checked').length;
+    if (nb === 0) {
+        e.preventDefault();
+        alert('⚠️ Sélectionnez au moins une catégorie.');
+    }
 });
 </script>
 @endsection

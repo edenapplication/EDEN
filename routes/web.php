@@ -76,6 +76,16 @@ Route::middleware(['auth', 'check.role:admin'])
     Route::get('/', [DjangoSyncController::class, 'index'])->name('admin.django-sync.index');
     Route::post('/envoyer', [DjangoSyncController::class, 'envoyer'])->name('admin.django-sync.envoyer');
     Route::get('/tester', [DjangoSyncController::class, 'testerConnexion'])->name('admin.django-sync.tester');
+    // ✅ Nouvelles routes AJAX pour la modal d'affectation
+     Route::get('/pdf', [DjangoSyncController::class, 'exporterPdf'])
+        ->name('admin.django-sync.pdf');
+    Route::get('/api/grand-sites',                     [DjangoSyncController::class, 'apiGrandSites'])->name('admin.django-sync.api.grand-sites');
+    Route::get('/api/sites/{grandSite}',               [DjangoSyncController::class, 'apiSites'])->name('admin.django-sync.api.sites');
+    Route::get('/api/tfs/{site}',                      [DjangoSyncController::class, 'apiTfs'])->name('admin.django-sync.api.tfs');
+    Route::get('/api/blocs/{tf}',                      [DjangoSyncController::class, 'apiBlocs'])->name('admin.django-sync.api.blocs');
+    Route::get('/api/lots/{bloc}',                     [DjangoSyncController::class, 'apiLots'])->name('admin.django-sync.api.lots');
+
+    Route::post('/beneficiaires/{beneficiaire}/affecter', [DjangoSyncController::class, 'affecterLots'])->name('admin.django-sync.affecter');
 });
 
 
@@ -326,6 +336,7 @@ Route::get('/api/grand-sites/{grandSite}/sites',
         Route::get('/rapport',              [RapportController::class, 'index'])->name('rapport.index');
         Route::post('/rapport/sauvegarder', [RapportController::class, 'sauvegarder'])->name('rapport.sauvegarder');
         Route::get('/rapport/liste',        [RapportController::class, 'liste'])->name('rapport.liste');
+        Route::post('/meilleurs', [RapportController::class, 'exportMeilleurs'])->name('rapport.meilleurs');
         Route::match(['get','post'],'/rapport/export',[RapportController::class, 'export'])->name('rapport.export');
         Route::delete('/rapport/{id}',      [RapportController::class, 'destroy'])->name('rapport.destroy');
 
