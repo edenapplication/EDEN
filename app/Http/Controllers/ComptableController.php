@@ -677,7 +677,7 @@ public function rapportExport(Request $request)
     if ($fraisTransport < 0) $fraisTransport = 0;
 
     // ═══════════════════════════════════════════════════════════
-    // ✅ CONSTRUCTION DE LA REQUÊTE
+    // CONSTRUCTION DE LA REQUÊTE
     // ═══════════════════════════════════════════════════════════
     $query = DossierClient::with([
             'client',
@@ -690,7 +690,6 @@ public function rapportExport(Request $request)
         ->whereHas('beneficiaires')
         ->orderByDesc('created_at');
 
-    // ─── Recherche ───
     if ($request->filled('q')) {
         $q = trim($request->q);
         $query->where(function ($qry) use ($q) {
@@ -704,12 +703,10 @@ public function rapportExport(Request $request)
         });
     }
 
-    // ─── Filtre grand site ───
     if ($request->filled('grand_site_id')) {
         $query->where('grand_site_id', $request->grand_site_id);
     }
 
-    // ─── Filtre statut ───
     if ($request->filled('statut')) {
         if ($request->statut === 'paye') {
             $query->whereRaw('COALESCE(prix_logistique, 0) > 0')
@@ -732,7 +729,6 @@ public function rapportExport(Request $request)
         }
     }
 
-    // ─── ✅ Filtre date d'implantation (jour unique prioritaire) ───
     if ($request->filled('date_implantation')) {
         $query->whereHas('beneficiaires', function ($q) use ($request) {
             $q->whereDate('implantation_prevue', $request->date_implantation);
@@ -755,7 +751,37 @@ public function rapportExport(Request $request)
     $resteAReverser = max(0, $activite['total_comptable'] - $fraisTransport);
 
     // ═══════════════════════════════════════════════════════════
-    // ✅ TITRE DYNAMIQUE
+    // ✅ TOTAL ENCAISSÉ GLOBAL (avec filtres appliqués)
+    // ═══════════════════════════════════════════════════════════
+    $totalEncaisseGlobal = \App\Models\PaiementLogistique::query()
+        ->whereHas('dossier.beneficiaires', function ($q) use ($request) {
+            if ($request->filled('date_implantation')) {
+                $q->whereDate('implantation_prevue', $request->date_implantation);
+            } elseif ($request->filled('date_implantation_debut') || $request->filled('date_implantation_fin')) {
+                if ($request->filled('date_implantation_debut')) {
+                    $q->whereDate('implantation_prevue', '>=', $request->date_implantation_debut);
+                }
+                if ($request->filled('date_implantation_fin')) {
+                    $q->whereDate('implantation_prevue', '<=', $request->date_implantation_fin);
+                }
+            }
+        })
+        ->when($request->filled('grand_site_id'), function ($q) use ($request) {
+            $q->whereHas('dossier', fn($dq) => $dq->where('grand_site_id', $request->grand_site_id));
+        })
+        ->when($request->filled('q'), function ($q) use ($request) {
+            $qq = trim($request->q);
+            $q->whereHas('dossier', function ($dq) use ($qq) {
+                $dq->where('nom_dossier', 'LIKE', "%{$qq}%")
+                   ->orWhereHas('client', fn($cq) =>
+                       $cq->where('name', 'LIKE', "%{$qq}%")
+                          ->orWhere('phone', 'LIKE', "%{$qq}%"));
+            });
+        })
+        ->sum('montant');
+
+    // ═══════════════════════════════════════════════════════════
+    // TITRE DYNAMIQUE
     // ═══════════════════════════════════════════════════════════
     $titreRapport = 'Rapport des versements pour la Logistique des implantations';
 
@@ -779,12 +805,13 @@ public function rapportExport(Request $request)
     }
 
     // ═══════════════════════════════════════════════════════════
-    // 📄 EXPORT PDF
+    // EXPORT PDF
     // ═══════════════════════════════════════════════════════════
     if ($request->type === 'pdf') {
         $pdf = Pdf::loadView('admin.comptable.rapport-logistique-pdf', compact(
                 'dossiers', 'stats', 'noteRapport', 'titreRapport',
-                'activite', 'fraisTransport', 'resteAReverser'
+                'activite', 'fraisTransport', 'resteAReverser',
+                'totalEncaisseGlobal'   // ✅ AJOUT
             ))
             ->setPaper('a4', 'landscape')
             ->setOptions(['defaultFont' => 'sans-serif']);
@@ -794,7 +821,6 @@ public function rapportExport(Request $request)
 
         \Storage::disk('public')->put($cheminRelatif, $pdf->output());
 
-        // Nombre bénéficiaires filtrés
         $nbBenefsFiltres = 0;
         foreach ($dossiers as $d) {
             $benefs = $d->beneficiaires ?? collect();
@@ -826,7 +852,7 @@ public function rapportExport(Request $request)
             'total_prix'            => $stats['prix_logistique_total'] ?? 0,
             'total_paye'            => $stats['paye_logistique_total'] ?? 0,
             'total_reste'           => $stats['reste_logistique_total'] ?? 0,
-            'total_global_encaisse' => $activite['total_global'],
+            'total_global_encaisse' => $totalEncaisseGlobal,
             'frais_transport'       => $fraisTransport,
             'reste_a_reverser'      => $resteAReverser,
             'filtres'               => $request->only([
@@ -840,7 +866,7 @@ public function rapportExport(Request $request)
     }
 
     // ═══════════════════════════════════════════════════════════
-    // 📊 EXPORT CSV
+    // EXPORT CSV
     // ═══════════════════════════════════════════════════════════
     $filename = 'rapport_logistique_' . now()->format('Y-m-d_H-i') . '.csv';
 
@@ -849,40 +875,43 @@ public function rapportExport(Request $request)
         'Content-Disposition' => "attachment; filename=\"{$filename}\"",
     ];
 
+    $encaisseComptable   = $activite['total_comptable'];
+    $encaisseCommerciaux = max(0, $totalEncaisseGlobal - $encaisseComptable);
+
     $callback = function () use (
         $dossiers, $noteRapport, $titreRapport,
-        $activite, $fraisTransport, $resteAReverser
+        $activite, $fraisTransport, $resteAReverser,
+        $encaisseComptable, $encaisseCommerciaux, $totalEncaisseGlobal
     ) {
         $file = fopen('php://output', 'w');
         fprintf($file, chr(0xEF) . chr(0xBB) . chr(0xBF));
 
-        // Titre
         fputcsv($file, [$titreRapport], ';');
         fputcsv($file, ['Généré le ' . now()->format('d/m/Y à H:i')], ';');
         fputcsv($file, [], ';');
 
-        // Note
         if (!empty($noteRapport)) {
             fputcsv($file, ['NOTE DU COMPTABLE'], ';');
             fputcsv($file, [$noteRapport], ';');
             fputcsv($file, [], ';');
         }
 
-        // Activité comptable
+        fputcsv($file, ['REPARTITION ENCAISSEMENT'], ';');
+        fputcsv($file, ['Total encaissé global', $totalEncaisseGlobal], ';');
+        fputcsv($file, ['Encaissé par la comptable', $encaisseComptable], ';');
+        fputcsv($file, ['Encaissé par les commerciaux', $encaisseCommerciaux], ';');
+        fputcsv($file, [], ';');
+
         fputcsv($file, ['ACTIVITE COMPTABLE'], ';');
-        fputcsv($file, ['Total encaissé par les comptables', $activite['total_comptable']], ';');
         fputcsv($file, ['Nombre de paiements comptables', $activite['nb_comptable']], ';');
         fputcsv($file, ['Frais de transport', $fraisTransport], ';');
         fputcsv($file, ['Reste à reverser', $resteAReverser], ';');
         fputcsv($file, [], ';');
 
-        // Autres
-        fputcsv($file, ['AUTRES ENCAISSEMENTS'], ';');
-        fputcsv($file, ['Total encaissé par les autres', $activite['total_autres']], ';');
-        fputcsv($file, ['Nombre de paiements autres', $activite['nb_autres']], ';');
+        fputcsv($file, ['ACTIVITE COMMERCIALE'], ';');
+        fputcsv($file, ['Nombre de paiements commerciaux', $activite['nb_autres']], ';');
         fputcsv($file, [], ';');
 
-        // Tableau
         fputcsv($file, [
             '#', 'Bénéficiaire', 'Téléphone', 'Grand Site', 'Site', 'TF',
             'Implantation prévue', 'Réf. Logistique', 'Payé', 'Reste',
@@ -903,9 +932,7 @@ public function rapportExport(Request $request)
                 $benefs = $benefs->filter(function ($b) use ($dateUnique, $dateDebutFiltre, $dateFinFiltre) {
                     if (!$b->implantation_prevue) return false;
                     $dateBenef = \Carbon\Carbon::parse($b->implantation_prevue)->format('Y-m-d');
-
                     if ($dateUnique) return $dateBenef === $dateUnique;
-
                     if ($dateDebutFiltre && $dateBenef < $dateDebutFiltre) return false;
                     if ($dateFinFiltre && $dateBenef > $dateFinFiltre) return false;
                     return true;

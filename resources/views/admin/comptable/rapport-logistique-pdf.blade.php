@@ -45,7 +45,6 @@ body { font-family:DejaVu Sans, sans-serif; font-size:8px; color:#1e293b; }
     font-weight:700; letter-spacing:0.1px; margin-top:2px;
 }
 
-/* Couleurs spécifiques aux KPI comptables */
 .kpi-comptable { border-top-color:#16a34a !important; background:#f0fdf4 !important; }
 .kpi-comptable .kpi-val { color:#15803d; }
 
@@ -54,6 +53,42 @@ body { font-family:DejaVu Sans, sans-serif; font-size:8px; color:#1e293b; }
 
 .kpi-versement { border-top-color:#7c3aed !important; background:#f3e8ff !important; }
 .kpi-versement .kpi-val { color:#6b21a8; }
+
+/* ═══ RÉPARTITION ENCAISSEMENT ═══ */
+.repartition-grid {
+    width:100%; margin-bottom:10px;
+    border-collapse:separate; border-spacing:6px 0;
+    table-layout:fixed;
+}
+.repartition-grid td {
+    padding:10px 14px;
+    border-radius:8px; vertical-align:middle;
+    width:50%;
+}
+.rep-comptable {
+    background:linear-gradient(135deg, #eef2ff, #e0e7ff);
+    border-left:5px solid #4f46e5;
+}
+.rep-commercial {
+    background:linear-gradient(135deg, #fef3c7, #fde68a);
+    border-left:5px solid #d97706;
+}
+.rep-card-title {
+    font-size:9px; font-weight:800; text-transform:uppercase;
+    letter-spacing:0.8px; margin-bottom:3px;
+}
+.rep-card-val {
+    font-size:18px; font-weight:900; line-height:1;
+}
+.rep-card-sub {
+    font-size:7.5px; color:#64748b; margin-top:3px;
+}
+.rep-card-pct {
+    font-size:9px; font-weight:900;
+    padding:1px 7px; border-radius:10px;
+    display:inline-block; margin-left:6px;
+    vertical-align:middle;
+}
 
 /* TABLEAU */
 table.data { width:100%; border-collapse:collapse; }
@@ -137,6 +172,13 @@ tfoot td {
     $totalGlobal    = $activite['total_global'] ?? 0;
     $fraisT         = $fraisTransport ?? 0;
     $resteAR        = $resteAReverser ?? 0;
+
+    // ✅ Répartition encaissement — base = TOTAL GLOBAL FILTRÉ
+    $encaisseTotal       = $totalEncaisseGlobal ?? $stats['paye_logistique_total'] ?? 0;
+    $encaisseComptable   = $totalComptable;
+    $encaisseCommerciaux = max(0, $encaisseTotal - $encaisseComptable);
+    $pctComptable        = $encaisseTotal > 0 ? round(($encaisseComptable / $encaisseTotal) * 100) : 0;
+    $pctCommerciaux      = $encaisseTotal > 0 ? round(($encaisseCommerciaux / $encaisseTotal) * 100) : 0;
 @endphp
 
 {{-- EN-TETE --}}
@@ -160,7 +202,6 @@ tfoot td {
 {{-- ✅ KPI — 9 cellules sur UNE SEULE LIGNE --}}
 <table class="kpi-grid">
     <tr>
-        {{-- 6 KPI standard --}}
         <td>
             <div class="kpi-val">{{ $stats['nb_payes'] }}</div>
             <div class="kpi-lbl">Paiements complets</div>
@@ -192,7 +233,6 @@ tfoot td {
             <div class="kpi-lbl">Reste à encaisser</div>
         </td>
 
-        {{-- ✅ 3 KPI comptables --}}
         <td class="kpi-comptable">
             <div class="kpi-val">
                 {{ number_format($totalComptable, 0, ',', ' ') }}
@@ -210,6 +250,34 @@ tfoot td {
                 {{ number_format($resteAR, 0, ',', ' ') }}
             </div>
             <div class="kpi-lbl">Versement de la comptable</div>
+        </td>
+    </tr>
+</table>
+
+{{-- ✅ RÉPARTITION ENCAISSEMENT COMPTABLE / COMMERCIAUX --}}
+<table class="repartition-grid">
+    <tr>
+        <td class="rep-comptable">
+            <div class="rep-card-title" style="color:#4f46e5;">
+                🏦 Encaissé par la comptable
+            </div>
+            <div class="rep-card-val" style="color:#4f46e5;">
+                {{ number_format($encaisseComptable, 0, ',', ' ') }} FCFA
+                <span class="rep-card-pct" style="background:#c7d2fe; color:#3730a3;">
+                    {{ $pctComptable }}%
+                </span>
+            </div>
+        </td>
+        <td class="rep-commercial">
+            <div class="rep-card-title" style="color:#d97706;">
+                💼 Encaissé par les commerciaux
+            </div>
+            <div class="rep-card-val" style="color:#d97706;">
+                {{ number_format($encaisseCommerciaux, 0, ',', ' ') }} FCFA
+                <span class="rep-card-pct" style="background:#fde68a; color:#92400e;">
+                    {{ $pctCommerciaux }}%
+                </span>
+            </div>
         </td>
     </tr>
 </table>

@@ -171,15 +171,30 @@ tfoot td {
         </td>
         <td>
             <div class="kpi-val" style="color:#16a34a;">
-                {{ number_format($stats['paye_technique_total'], 0, ',', ' ') }}
+                {{ number_format($stats['paye_logistique_total'], 0, ',', ' ') }}
             </div>
             <div class="kpi-lbl">💵 Encaissé FCFA</div>
         </td>
         <td>
             <div class="kpi-val" style="color:#dc2626;">
-                {{ number_format($stats['reste_technique_total'], 0, ',', ' ') }}
+                {{ number_format($stats['reste_logistique_total'], 0, ',', ' ') }}
             </div>
             <div class="kpi-lbl">🔻 Reste FCFA</div>
+        </td>
+    </tr>
+    {{-- ✅ NOUVELLE LIGNE : répartition encaissement --}}
+    <tr>
+        <td colspan="2" style="background:#eef2ff; border-top:3px solid #4f46e5;">
+            <div class="kpi-val" style="color:#4f46e5;">
+                {{ number_format($encaisseComptable, 0, ',', ' ') }}
+            </div>
+            <div class="kpi-lbl">🏦 Encaissé comptable ({{ $pctComptable }}%)</div>
+        </td>
+        <td colspan="3" style="background:#fef3c7; border-top:3px solid #d97706;">
+            <div class="kpi-val" style="color:#d97706;">
+                {{ number_format($encaisseCommerciaux, 0, ',', ' ') }}
+            </div>
+            <div class="kpi-lbl">💼 Encaissé commerciaux ({{ $pctCommerciaux }}%)</div>
         </td>
     </tr>
 </table>
