@@ -48,6 +48,8 @@ class DossierClient extends Model
     public function paiements()       { return $this->hasMany(PaiementDossier::class); }
     public function paiementsTechniques()    { return $this->hasMany(PaiementTechnique::class, 'dossier_client_id'); }
     public function paiementsMorcellements() { return $this->hasMany(PaiementMorcellement::class, 'dossier_client_id'); }
+    public function site()      { return $this->belongsTo(Site::class); }
+    public function tf()        { return $this->belongsTo(Tf::class); }
 
     public function bons() { return $this->hasMany(BonPaiement::class, 'dossier_client_id')->orderByDesc('date_bon'); }
     public function lots() { return $this->hasMany(Lot::class); }

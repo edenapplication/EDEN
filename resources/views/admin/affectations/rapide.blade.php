@@ -596,6 +596,19 @@
                     JPG, PNG ou PDF — max 10 Mo
                 </div>
             </div>
+            <div style="margin-bottom:12px;">
+    <label style="font-size:12px;font-weight:700;color:#64748b;">
+        📐 Superficie théorique (m²) <span style="color:#dc2626;">*</span>
+    </label>
+    <input type="number" step="0.01" min="0"
+           id="benef-superficie-theorique"
+           class="form-control form-control-sm"
+           style="margin-top:6px;"
+           placeholder="Ex : 500">
+    <div style="font-size:10px;color:#94a3b8;margin-top:4px;">
+        Obligatoire — superficie prévue pour ce bénéficiaire
+    </div>
+</div>
 
             <div style="margin-bottom:12px;">
                 <label style="font-size:12px;font-weight:700;color:#64748b;">📝 Notes (optionnel)</label>
@@ -710,7 +723,7 @@ function afficherResultats(resultats) {
     const tel = r.telephone ? `📞 ${r.telephone}` : '';
 
     const nomClient = r.type === 'beneficiaire' && r.nom_client
-        ? ` <span style="font-weight:700;color:#1e3a5f;font-size:14px;">— Dossier de : ${r.nom_client}</span>`
+        ? ` <span style="font-weight:700;color:#1e3a5f;font-size:14px;">— Le bénéficiaire possède une superficie théorique de : {{ number_format($bd['benef']->superficie_theorique ?? 0, 0, ',', ' ') }} m² dans le Dossier de : ${r.nom_client}</span>`
         : '';
 
     return `
@@ -1263,6 +1276,7 @@ function ouvrirModalCreationBenef() {
     document.getElementById('benef-telephone').value = '';
     document.getElementById('benef-cni').value = '';
     document.getElementById('benef-notes').value = '';
+    document.getElementById('benef-superficie-theorique').value = '';
 
     document.getElementById('benefModalOverlay').classList.add('visible');
     document.getElementById('benefModal').classList.add('visible');
@@ -1400,10 +1414,18 @@ async function validerCreationBenef() {
     const telephone = document.getElementById('benef-telephone').value.trim();
     const cniFile   = document.getElementById('benef-cni').files[0];
     const notes     = document.getElementById('benef-notes').value.trim();
+    const supTheo = document.getElementById('benef-superficie-theorique').value.trim();
 
     if (!nom) { showToast('⚠️ Le nom est obligatoire', 'warning'); return; }
     if (!cniFile) { showToast('⚠️ La CNI est obligatoire', 'warning'); return; }
     if (cniFile.size > 10 * 1024 * 1024) { showToast('⚠️ CNI trop lourde (max 10 Mo)', 'warning'); return; }
+
+
+    if (supTheo === '' || isNaN(supTheo) || parseFloat(supTheo) < 0) {
+        showToast('⚠️ La superficie théorique est obligatoire', 'warning');
+        document.getElementById('benef-superficie-theorique').focus();
+        return;
+    }
 
     const btn = document.getElementById('benef-btn-valider');
     const originalText = btn.innerHTML;
@@ -1419,6 +1441,7 @@ async function validerCreationBenef() {
     if (notes) formData.append('notes', notes);
     formData.append('client_id', benefClientSelectionne.id);
     formData.append('date_affectation', new Date().toISOString().split('T')[0]);
+     formData.append('superficie_theorique', supTheo);
 
     try {
         const url = `/admin/dossiers/${benefDossierSelectionne.id}/beneficiaires`;

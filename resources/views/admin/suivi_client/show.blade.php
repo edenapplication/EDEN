@@ -824,7 +824,12 @@
                             @foreach($benefData as $bd)
                                 <div class="benef-legende-item">
                                     <span class="num-badge">{{ $bd['index'] }}</span>
-                                    <span class="nom">{{ $bd['benef']->nom }}</span>
+                                    <span class="nom">
+    <span style="color:#7c3aed;font-weight:800;">
+         {{ $bd['benef']->nom }} —
+    </span>
+    {{ number_format($bd['benef']->superficie_theorique ?? 0, 0, ',', ' ') }} m²
+</span>
                                     <span class="date-creation">
                                         📅 {{ $bd['benef']->created_at?->format('d/m/Y') }}
                                     </span>
@@ -1498,6 +1503,15 @@
                        accept="image/*,application/pdf">
                 <div id="benefCniActuelle" style="font-size:10px;margin-top:4px;"></div>
             </div>
+            <div>
+    <label style="font-size:11px;font-weight:700;color:#64748b;">
+        Superficie théorique (m²) <span style="color:#dc2626;">*</span>
+    </label>
+    <input type="number" step="0.01" min="0"
+           id="benefSuperficieTheorique"
+           class="form-control form-control-sm"
+           placeholder="Ex : 500">
+</div>
         </div>
 
         {{-- SECTION LOTS --}}
@@ -2349,6 +2363,7 @@ function ouvrirModalBenef(dossierId, benef) {
     document.getElementById('benefDossierId').value = dossierId;
     document.getElementById('benefNom').value = benef?.nom ?? '';
     document.getElementById('benefTelephone').value = benef?.telephone ?? '';
+    document.getElementById('benefSuperficieTheorique').value = benef ? (benef.superficie_theorique ?? '') : '';
 
     // Notes : le champ peut être absent du formulaire
     const notesInput = document.getElementById('benefNotes');
@@ -2611,6 +2626,8 @@ function sauvegarderBenef() {
     formData.append('notes', document.getElementById('benefNotes').value);
     formData.append('sexe', document.getElementById('benefSexe')?.value || '');
     formData.append('notes', document.getElementById('benefNotes').value); 
+    formData.append('superficie_theorique',
+    document.getElementById('benefSuperficieTheorique').value);
     if (cniFile) formData.append('cni', cniFile);
     if (clientId) formData.append('client_id', clientId);
 
@@ -2626,6 +2643,12 @@ function sauvegarderBenef() {
     const url = benefEditId
         ? `/admin/beneficiaires/${benefEditId}`
         : `/admin/dossiers/${dossierId}/beneficiaires`;
+    const supTheo = document.getElementById('benefSuperficieTheorique').value.trim();
+if (supTheo === '' || isNaN(supTheo) || parseFloat(supTheo) < 0) {
+    alert('⚠️ La superficie théorique est obligatoire');
+    document.getElementById('benefSuperficieTheorique').focus();
+    return;
+}
 
     if (benefEditId) formData.append('_method', 'PUT');
 

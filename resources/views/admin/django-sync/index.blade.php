@@ -290,6 +290,7 @@
                             $beneficiaire = $item['beneficiaire'];
                             $aff = $item['affichage'];
                             $sansLot = ($aff['sans_lot'] ?? false) || (($aff['nb_lots'] ?? 0) === 0);
+                            $source = $aff['source'] ?? ($sansLot ? 'dossier' : 'lots');
                         @endphp
                         <tr>
                             <td class="td-check">
@@ -309,6 +310,9 @@
                             <td>
                                 @if($aff['grand_sites']->isNotEmpty())
                                     <strong style="color:#1e3a5f;">{{ $aff['grand_sites']->implode(', ') }}</strong>
+                                    @if($sansLot)
+                                        <div style="font-size:9px;color:#94a3b8;font-weight:400;">(dossier)</div>
+                                    @endif
                                 @else
                                     <span class="muted">—</span>
                                 @endif
@@ -316,6 +320,9 @@
                             <td>
                                 @if($aff['sites']->isNotEmpty())
                                     {{ $aff['sites']->implode(', ') }}
+                                    @if($sansLot)
+                                        <div style="font-size:9px;color:#94a3b8;">(dossier)</div>
+                                    @endif
                                 @else
                                     <span class="muted">—</span>
                                 @endif
@@ -323,6 +330,9 @@
                             <td>
                                 @if($aff['tfs']->isNotEmpty())
                                     {{ $aff['tfs']->implode(', ') }}
+                                    @if($sansLot)
+                                        <div style="font-size:9px;color:#94a3b8;">(dossier)</div>
+                                    @endif
                                 @else
                                     <span class="muted">—</span>
                                 @endif
@@ -348,7 +358,8 @@
                                     <strong style="color:#1e3a5f;">{{ number_format($aff['superficie_totale'], 0, ',', ' ') }} m²</strong>
                                     <div style="font-size:10px;color:#64748b;">{{ $aff['nb_lots'] }} lot(s)</div>
                                 @else
-                                    <span class="muted">—</span>
+                                    <strong style="color:#7c3aed;">{{ number_format($aff['superficie_totale'], 0, ',', ' ') }} m²</strong>
+                                    <div style="font-size:10px;color:#7c3aed;font-weight:600;">📐 Théorique</div>
                                 @endif
                             </td>
                             <td class="td-center">
@@ -412,6 +423,9 @@
                             <td>
                                 @if($aff['grand_sites']->isNotEmpty())
                                     <strong style="color:#1e3a5f;">{{ $aff['grand_sites']->implode(', ') }}</strong>
+                                    @if($sansLot)
+                                        <div style="font-size:9px;color:#94a3b8;font-weight:400;">(dossier)</div>
+                                    @endif
                                 @else
                                     <span class="muted">—</span>
                                 @endif
@@ -419,6 +433,9 @@
                             <td>
                                 @if($aff['sites']->isNotEmpty())
                                     {{ $aff['sites']->implode(', ') }}
+                                    @if($sansLot)
+                                        <div style="font-size:9px;color:#94a3b8;">(dossier)</div>
+                                    @endif
                                 @else
                                     <span class="muted">—</span>
                                 @endif
@@ -426,6 +443,9 @@
                             <td>
                                 @if($aff['tfs']->isNotEmpty())
                                     {{ $aff['tfs']->implode(', ') }}
+                                    @if($sansLot)
+                                        <div style="font-size:9px;color:#94a3b8;">(dossier)</div>
+                                    @endif
                                 @else
                                     <span class="muted">—</span>
                                 @endif
@@ -456,7 +476,8 @@
                                     <strong style="color:#1e3a5f;">{{ number_format($aff['superficie_totale'], 0, ',', ' ') }} m²</strong>
                                     <div style="font-size:10px;color:#64748b;">{{ $aff['nb_lots'] }} lot(s)</div>
                                 @else
-                                    <span class="muted">—</span>
+                                    <strong style="color:#7c3aed;">{{ number_format($aff['superficie_totale'], 0, ',', ' ') }} m²</strong>
+                                    <div style="font-size:10px;color:#7c3aed;font-weight:600;">📐 Théorique</div>
                                 @endif
                             </td>
                             <td class="td-center">
@@ -661,7 +682,6 @@ function ouvrirModalAffectation(benefId, benefNom) {
     document.getElementById('modalAffectationOverlay').style.display = 'block';
     document.getElementById('modalAffectation').style.display = 'block';
 
-    // Charger les Grands Sites
     fetch(URL_API.grandSites)
         .then(r => r.json())
         .then(data => {

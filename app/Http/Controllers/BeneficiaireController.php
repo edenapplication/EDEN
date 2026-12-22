@@ -30,6 +30,7 @@ public function store(Request $request, DossierClient $dossier)
                 'lot_ids'          => 'nullable|array',
                 'lot_ids.*'        => 'nullable|exists:lots_affectation,id',
                 'date_affectation' => 'nullable|date',
+                'superficie_theorique' => 'required|numeric|min:0',
             ]);
 
             // ✅ Vérification client
@@ -100,6 +101,7 @@ public function store(Request $request, DossierClient $dossier)
                 'cni_path'             => $cniPath,
                 'lots_texte'           => $lots->pluck('numero')->implode(', ') ?: null,
                 'superficie_attribuee' => $superficieTotale,
+                'superficie_theorique' => (float) $request->superficie_theorique,
                 'notes'                => $request->notes,
             ]);
 
@@ -270,6 +272,7 @@ public function update(Request $request, Beneficiaire $beneficiaire)
             'sexe'      => 'nullable|in:masculin,feminin',
             'cni'                  => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:10240',
             'notes'                => 'nullable|string|max:1000',
+            'superficie_theorique' => 'nullable|numeric|min:0',
         ]);
 
         $dossier = $beneficiaire->dossier;
@@ -280,6 +283,7 @@ public function update(Request $request, Beneficiaire $beneficiaire)
             'telephone'  => $request->telephone,
             'notes'      => $request->notes,
             'sexe'       => $request->sexe,
+            'superficie_theorique' => $request->superficie_theorique ?? $beneficiaire->superficie_theorique, 
         ];
 
         $cniAjoutee = false;
@@ -427,6 +431,12 @@ private function buildModificationBenefMessage(
     if (($avant['telephone'] ?? null) !== ($apres['telephone'] ?? null)) {
         $changements[] = "le téléphone est passé de « " . ($avant['telephone'] ?? '(vide)') . " » à « " . ($apres['telephone'] ?? '(vide)') . " »";
     }
+
+    if (($avant['superficie_theorique'] ?? null) !== ($apres['superficie_theorique'] ?? null)) {
+    $changements[] = "la superficie théorique est passée de « "
+        . ($avant['superficie_theorique'] ?? '(vide)') . " » à « "
+        . ($apres['superficie_theorique'] ?? '(vide)') . " »";
+}
 
     // Changement de sexe
 if (($avant['sexe'] ?? null) !== ($apres['sexe'] ?? null)) {
@@ -687,6 +697,8 @@ public function majEtape(Request $request, Beneficiaire $beneficiaire)
         'cni_path'             => $b->cni_path,
         'lots_texte'           => $b->lots_texte,
         'superficie_attribuee' => $b->superficie_attribuee,
+        'superficie_theorique' => $b->superficie_theorique,
+        'superficie_theorique_formatee'  => $b->superficie_theorique_formatee,
         'superficie_effective' => $b->superficie_effective,
         'superficie_formatee'  => $b->superficie_effective_formatee,
         'est_porteur'          => $b->est_porteur,

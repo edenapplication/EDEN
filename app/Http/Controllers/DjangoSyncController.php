@@ -26,8 +26,11 @@ class DjangoSyncController extends Controller
     }
 
     /**
-     * Affiche les bénéficiaires déjà synchronisés et ceux qui ne le sont pas,
-     * avec enrichissement : Grand Site, Site, TF, Bloc, Lots.
+     * Affiche les bénéficiaires déjà synchronisés et ceux qui ne le sont pas.
+     *
+     * Règle métier :
+     *  - Bénéficiaire AVEC lots actifs → infos des lots (grand site, site, TF, bloc, superficie = somme des lots)
+     *  - Bénéficiaire SANS lot        → infos du dossier porteur (grand site, site, TF) + superficie_théorique
      */
     public function index()
     {
@@ -58,7 +61,9 @@ class DjangoSyncController extends Controller
             ->keyBy(fn ($user) => mb_strtoupper(trim($user['username']), 'UTF-8'));
 
         $beneficiaires = Beneficiaire::with([
-            'dossier',
+            'dossier.grandSite',
+            'dossier.site',
+            'dossier.tf',
             'client',
             'affectations' => function ($q) {
                 $q->where('statut', 'actif');
@@ -81,29 +86,70 @@ class DjangoSyncController extends Controller
 
             $affectations = $beneficiaire->affectations;
 
-            $grandSites = $affectations->pluck('grandSite.nom')->filter()->unique()->values();
-            $sites      = $affectations->pluck('site.name')->filter()->unique()->values();
-            $tfs        = $affectations->pluck('tf.title')->filter()->unique()->values();
-            $blocs      = $affectations->pluck('bloc.code')->filter()->unique()->values();
-            $lots       = $affectations->map(fn ($a) => [
-                'numero'     => $a->lot?->numero,
-                'superficie' => $a->lot?->superficie,
-                'bloc'       => $a->bloc?->code,
-            ])->filter(fn ($l) => !empty($l['numero']))->values();
+            // ─────────────────────────────────────────────────────────
+            // ✅ CAS 1 : des lots sont affectés → on utilise les lots
+            // ─────────────────────────────────────────────────────────
+            if ($affectations->isNotEmpty()) {
+                $grandSites = $affectations->pluck('grandSite.nom')->filter()->unique()->values();
+                $sites      = $affectations->pluck('site.name')->filter()->unique()->values();
+                $tfs        = $affectations->pluck('tf.title')->filter()->unique()->values();
+                $blocs      = $affectations->pluck('bloc.code')->filter()->unique()->values();
+                $lots       = $affectations->map(fn ($a) => [
+                    'numero'     => $a->lot?->numero,
+                    'superficie' => $a->lot?->superficie,
+                    'bloc'       => $a->bloc?->code,
+                ])->filter(fn ($l) => !empty($l['numero']))->values();
 
-            $superficieTotale = $affectations->sum(fn ($a) => $a->lot?->superficie ?? 0);
-            $nbLots           = $lots->count();
+                $superficieTotale = $affectations->sum(fn ($a) => $a->lot?->superficie ?? 0);
+                $nbLots           = $lots->count();
 
-            $dataAffichage = [
-                'grand_sites'       => $grandSites,
-                'sites'             => $sites,
-                'tfs'               => $tfs,
-                'blocs'             => $blocs,
-                'lots'              => $lots,
-                'nb_lots'           => $nbLots,
-                'superficie_totale' => $superficieTotale,
-                'sans_lot'          => $nbLots === 0,
-            ];
+                $dataAffichage = [
+                    'grand_sites'       => $grandSites,
+                    'sites'             => $sites,
+                    'tfs'               => $tfs,
+                    'blocs'             => $blocs,
+                    'lots'              => $lots,
+                    'nb_lots'           => $nbLots,
+                    'superficie_totale' => $superficieTotale,
+                    'sans_lot'          => false,
+                    'source'            => 'lots',
+                ];
+            }
+            // ─────────────────────────────────────────────────────────
+// ✅ CAS 2 : aucun lot → on utilise le dossier porteur
+// ─────────────────────────────────────────────────────────
+else {
+    $dossier = $beneficiaire->dossier;
+
+    $grandSites = collect();
+    $sites      = collect();
+    $tfs        = collect();
+
+    if ($dossier) {
+        // ─── Grand Site : depuis le dossier ───
+        if ($dossier->grandSite) {
+            $grandSites = collect([$dossier->grandSite->nom])->filter()->values();
+
+            // ─── Site : même valeur que le Grand Site ───
+            $sites = collect([$dossier->grandSite->nom])->filter()->values();
+        }
+
+        // ─── TF : "Inconnu" en attendant une affectation ───
+        $tfs = collect(['Inconnu']);
+    }
+
+    $dataAffichage = [
+        'grand_sites'       => $grandSites,
+        'sites'             => $sites,
+        'tfs'               => $tfs,
+        'blocs'             => collect(),
+        'lots'              => collect(),
+        'nb_lots'           => 0,
+        'superficie_totale' => (float) ($beneficiaire->superficie_theorique ?? 0),
+        'sans_lot'          => true,
+        'source'            => 'dossier',
+    ];
+}
 
             if ($usersDjango->has($cle)) {
                 $dansDjango->push([
@@ -132,9 +178,8 @@ class DjangoSyncController extends Controller
     }
 
     /**
-     * ✅ NOUVEAU — Export PDF de la liste des bénéficiaires.
+     * Export PDF de la liste des bénéficiaires.
      * Filtre "lots" : tous | avec | sans
-     * Tri : du plus récent au plus ancien (date de création).
      */
     public function exporterPdf(Request $request)
     {
@@ -144,7 +189,6 @@ class DjangoSyncController extends Controller
 
         $filtre = $validated['lots'] ?? 'tous';
 
-        // Une affectation "active avec lot" = un lot réellement attribué
         $aUnLotActif = function ($q) {
             $q->where('statut', 'actif')->whereHas('lot');
         };
@@ -186,13 +230,13 @@ class DjangoSyncController extends Controller
         ];
 
         $pdf = Pdf::loadView('admin.django-sync.pdf', [
-            'lignes'     => $lignes,
+            'lignes'      => $lignes,
             'titreFiltre' => $libelles[$filtre],
-            'total'      => $lignes->count(),
-            'totalAvec'  => $lignes->where('a_des_lots', true)->count(),
-            'totalSans'  => $lignes->where('a_des_lots', false)->count(),
-            'genereLe'   => now()->format('d/m/Y à H:i'),
-            'filtre'     => $filtre,
+            'total'       => $lignes->count(),
+            'totalAvec'   => $lignes->where('a_des_lots', true)->count(),
+            'totalSans'   => $lignes->where('a_des_lots', false)->count(),
+            'genereLe'    => now()->format('d/m/Y à H:i'),
+            'filtre'      => $filtre,
         ])->setPaper('a4', 'portrait');
 
         return $pdf->download(
@@ -202,137 +246,157 @@ class DjangoSyncController extends Controller
 
     /**
      * Envoie les bénéficiaires sélectionnés vers Django.
+     *
+     * Règle : superficie envoyée = somme des lots si lots actifs, sinon superficie_theorique.
      */
     public function envoyer(Request $request)
-    {
-        $validated = $request->validate([
-            'beneficiaire_ids'   => ['required', 'array', 'min:1'],
-            'beneficiaire_ids.*' => [
-                'required', 'integer', 'distinct', 'exists:beneficiaires,id',
-            ],
-        ]);
+{
+    $validated = $request->validate([
+        'beneficiaire_ids'   => ['required', 'array', 'min:1'],
+        'beneficiaire_ids.*' => [
+            'required', 'integer', 'distinct', 'exists:beneficiaires,id',
+        ],
+    ]);
 
-        $beneficiaires = Beneficiaire::with([
-            'dossier.paiements',
-            'dossier.grandSite',
-            'client',
-            'affectations.lot',
-        ])
-        ->whereIn('id', $validated['beneficiaire_ids'])
-        ->get();
+    $beneficiaires = Beneficiaire::with([
+        'dossier.paiements',
+        'dossier.grandSite',
+        'client',
+        'affectations.lot',
+        'affectations.site',
+    ])
+    ->whereIn('id', $validated['beneficiaire_ids'])
+    ->get();
 
-        if ($beneficiaires->isEmpty()) {
-            return response()->json([
-                'success' => false,
-                'error'   => 'Aucun bénéficiaire trouvé.',
-            ], 404);
-        }
+    if ($beneficiaires->isEmpty()) {
+        return response()->json([
+            'success' => false,
+            'error'   => 'Aucun bénéficiaire trouvé.',
+        ], 404);
+    }
 
-        $payload = [];
+    $payload = [];
 
-        foreach ($beneficiaires as $beneficiaire) {
-            $nom = trim($beneficiaire->nom ?? '');
-            if ($nom === '') continue;
+    foreach ($beneficiaires as $beneficiaire) {
+        $nom = trim($beneficiaire->nom ?? '');
+        if ($nom === '') continue;
 
-            $username = $this->genererIdentifiant($beneficiaire);
-            $dossiers = [];
-            $dossier  = $beneficiaire->dossier;
+        $username = $this->genererIdentifiant($beneficiaire);
+        $dossiers = [];
+        $dossier  = $beneficiaire->dossier;
 
-            if ($dossier) {
-                $paiement = $dossier->paiements->first();
-                $datePaiement = null;
-                if ($paiement && $paiement->date_paiement) {
-                    $datePaiement = Carbon::parse($paiement->date_paiement)->format('Y-m-d');
-                }
+        // ✅ Superficie : toujours la superficie théorique
+        $superficie = (float) ($beneficiaire->superficie_theorique ?? 0);
 
-                $dossiers[] = [
-                    'laravel_id'    => $dossier->id,
-                    'intitule'      => $dossier->nom_dossier,
-                    'superficie'    => $beneficiaire->superficie_effective,
-                    'date_paiement' => $datePaiement,
-                    'notes'         => 'EDEN GROUP',
-                ];
+        if ($dossier) {
+            $paiement = $dossier->paiements->first();
+            $datePaiement = null;
+            if ($paiement && $paiement->date_paiement) {
+                $datePaiement = Carbon::parse($paiement->date_paiement)->format('Y-m-d');
             }
 
-            $payload[] = [
-                'laravel_id' => $beneficiaire->id,
-                'username'   => $username,
-                'nom'        => $username,
-                'email'      => $this->genererEmail($username),
-                'phone'      => $beneficiaire->telephone ?: ($beneficiaire->client?->phone ?? ''),
-                'city'       => 'Yaoundé',
-                'sexe'       => $beneficiaire->sexe ?: 'masculin',
-                'dossiers'   => $dossiers,
+            // ✅ Intitulé = le Site
+            //    - si des lots sont affectés → site du premier lot
+            //    - sinon → site = grand site du dossier (règle établie précédemment)
+            $site = null;
+
+            $premiereAffectation = $beneficiaire->affectations->first();
+            if ($premiereAffectation && $premiereAffectation->site) {
+                $site = $premiereAffectation->site->name;
+            } elseif ($dossier->grandSite) {
+                $site = $dossier->grandSite->nom;
+            }
+
+            $intitule = $site ?: $dossier->nom_dossier;
+
+            $dossiers[] = [
+                'laravel_id'    => $dossier->id,
+                'intitule'      => $intitule,
+                'superficie'    => $superficie,
+                'date_paiement' => $datePaiement,
+                'notes'         => 'EDEN GROUP',
             ];
         }
 
-        if (empty($payload)) {
-            return response()->json([
-                'success' => false,
-                'error'   => 'Aucun bénéficiaire valide à synchroniser.',
-            ], 422);
-        }
-
-        try {
-            $resultat = $this->django->importerClients($payload);
-
-            if (!is_array($resultat)) {
-                throw new \RuntimeException('Réponse Django invalide.');
-            }
-
-            $data = $resultat['data'] ?? $resultat;
-
-            if (isset($data['error'])) {
-                return response()->json([
-                    'success' => false,
-                    'error'   => $data['error'],
-                ], 400);
-            }
-
-            $clientsCreated  = $data['clients_created']  ?? 0;
-            $clientsUpdated  = $data['clients_updated']  ?? 0;
-            $dossiersCreated = $data['dossiers_created'] ?? 0;
-            $dossiersSkipped = $data['dossiers_skipped'] ?? 0;
-            $errors          = $data['errors']           ?? [];
-
-            DjangoSync::create([
-                'imported_at'      => now(),
-                'clients_created'  => $clientsCreated,
-                'clients_updated'  => $clientsUpdated,
-                'dossiers_created' => $dossiersCreated,
-                'dossiers_skipped' => $dossiersSkipped,
-                'errors_count'     => count($errors),
-            ]);
-
-            $message = sprintf(
-                '%d compte(s) créé(s), %d mis à jour, %d dossier(s) créé(s).',
-                $clientsCreated,
-                $clientsUpdated,
-                $dossiersCreated
-            );
-
-            return response()->json([
-                'success'          => true,
-                'message'          => $message,
-                'clients_created'  => $clientsCreated,
-                'clients_updated'  => $clientsUpdated,
-                'dossiers_created' => $dossiersCreated,
-                'dossiers_skipped' => $dossiersSkipped,
-                'errors'           => $errors,
-            ]);
-
-        } catch (\Throwable $e) {
-            Log::error('Erreur synchronisation Django', [
-                'message'          => $e->getMessage(),
-                'beneficiaire_ids' => $validated['beneficiaire_ids'],
-            ]);
-
-            return response()->json([
-                'success' => false,
-                'error'   => 'Erreur pendant la synchronisation : ' . $e->getMessage(),
-            ], 500);
-        }
+        $payload[] = [
+            'laravel_id' => $beneficiaire->id,
+            'username'   => $username,
+            'nom'        => $username,
+            'email'      => $this->genererEmail($username),
+            'phone'      => $beneficiaire->telephone ?: ($beneficiaire->client?->phone ?? ''),
+            'city'       => 'Yaoundé',
+            'sexe'       => $beneficiaire->sexe ?: 'masculin',
+            'dossiers'   => $dossiers,
+        ];
     }
+
+    if (empty($payload)) {
+        return response()->json([
+            'success' => false,
+            'error'   => 'Aucun bénéficiaire valide à synchroniser.',
+        ], 422);
+    }
+
+    try {
+        $resultat = $this->django->importerClients($payload);
+
+        if (!is_array($resultat)) {
+            throw new \RuntimeException('Réponse Django invalide.');
+        }
+
+        $data = $resultat['data'] ?? $resultat;
+
+        if (isset($data['error'])) {
+            return response()->json([
+                'success' => false,
+                'error'   => $data['error'],
+            ], 400);
+        }
+
+        $clientsCreated  = $data['clients_created']  ?? 0;
+        $clientsUpdated  = $data['clients_updated']  ?? 0;
+        $dossiersCreated = $data['dossiers_created'] ?? 0;
+        $dossiersSkipped = $data['dossiers_skipped'] ?? 0;
+        $errors          = $data['errors']           ?? [];
+
+        DjangoSync::create([
+            'imported_at'      => now(),
+            'clients_created'  => $clientsCreated,
+            'clients_updated'  => $clientsUpdated,
+            'dossiers_created' => $dossiersCreated,
+            'dossiers_skipped' => $dossiersSkipped,
+            'errors_count'     => count($errors),
+        ]);
+
+        $message = sprintf(
+            '%d compte(s) créé(s), %d mis à jour, %d dossier(s) créé(s).',
+            $clientsCreated,
+            $clientsUpdated,
+            $dossiersCreated
+        );
+
+        return response()->json([
+            'success'          => true,
+            'message'          => $message,
+            'clients_created'  => $clientsCreated,
+            'clients_updated'  => $clientsUpdated,
+            'dossiers_created' => $dossiersCreated,
+            'dossiers_skipped' => $dossiersSkipped,
+            'errors'           => $errors,
+        ]);
+
+    } catch (\Throwable $e) {
+        Log::error('Erreur synchronisation Django', [
+            'message'          => $e->getMessage(),
+            'beneficiaire_ids' => $validated['beneficiaire_ids'],
+        ]);
+
+        return response()->json([
+            'success' => false,
+            'error'   => 'Erreur pendant la synchronisation : ' . $e->getMessage(),
+        ], 500);
+    }
+}
 
     /**
      * Retourne les Grands Sites disponibles pour l'affectation (AJAX modal)
@@ -516,8 +580,8 @@ class DjangoSyncController extends Controller
             }
 
             return response()->json([
-                'success' => true,
-                'message' => $message,
+                'success'  => true,
+                'message'  => $message,
                 'affectes' => $affectes,
             ]);
 

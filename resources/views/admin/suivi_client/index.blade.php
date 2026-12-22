@@ -947,7 +947,7 @@
                                 <div class="benef-info">
                                     <div class="benef-nom">
                                         <span class="benef-etape-dot {{ $etapeActive ? '' : 'vide' }}"></span>
-                                        👤 {{ $b->nom_avec_civilite }}
+                                        👤 {{ $b->nom_avec_civilite }} --  Sup {{ number_format($b->superficie_theorique ?? 0, 0, ',', ' ') }} m²
                                         @if($b->client_id)
                                             <span style="background:#dbeafe;color:#1d4ed8;font-size:8px;
                                                          padding:1px 6px;border-radius:5px;font-weight:700;">

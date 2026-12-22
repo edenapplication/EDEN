@@ -19,6 +19,7 @@ class Beneficiaire extends Model
         'cni_path',
         'lots_texte',
         'superficie_attribuee',
+        'superficie_theorique',
         'notes',
         'client_id',
         'implantation_prevue',
@@ -30,6 +31,7 @@ class Beneficiaire extends Model
 
     protected $casts = [
         'superficie_attribuee' => 'float',
+        'superficie_theorique' => 'float',
         'implantation_prevue'  => 'date',
         'deja_implante'        => 'date',
         'dossier_technique'    => 'date',
@@ -43,6 +45,11 @@ class Beneficiaire extends Model
     {
         return $this->belongsTo(DossierClient::class, 'dossier_client_id');
     }
+
+    public function getSuperficieTheoriqueFormateeAttribute(): string
+{
+    return number_format($this->superficie_theorique ?? 0, 0, ',', ' ') . ' m²';
+}
 
     public function client()
     {

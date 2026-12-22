@@ -301,6 +301,22 @@
             </select>
         </div>
 
+        {{-- ✅ Superficie théorique (obligatoire) --}}
+<div>
+    <label style="font-size:11px;font-weight:700;color:#64748b;">
+        Superficie théorique (m²) <span style="color:#dc2626;">*</span>
+    </label>
+    <input type="number"
+           step="0.01"
+           min="0"
+           id="benefSuperficieTheorique"
+           class="form-control form-control-sm"
+           placeholder="Ex : 500">
+    <div style="font-size:10px;color:#94a3b8;margin-top:2px;">
+        📐 Obligatoire — superficie prévue pour ce bénéficiaire
+    </div>
+</div>
+
         <div>
             <label style="font-size:11px;font-weight:700;color:#64748b;">
                 CNI (obligatoire) <span style="color:#dc2626;">*</span>
@@ -379,15 +395,32 @@ let currentVersementIdForNewBenef = null;
 // ✅ CRÉER AUTOMATIQUEMENT LE BÉNÉFICIAIRE SI C'EST LE CLIENT
 // ═══════════════════════════════════════════════════════════
 function autoCreerBeneficiaireSiClient(benefId, callback) {
-    // Si l'ID correspond au client détenteur ET qu'il n'est pas encore bénéficiaire
     if (benefId == CLIENT_ID && !clientDetenteur.isBeneficiaire) {
         console.log('🔄 Création automatique du bénéficiaire pour le client:', CLIENT_NOM);
+
+        // ✅ NOUVEAU : demander la superficie théorique à l'utilisateur
+        const supTheo = prompt(
+            '📐 Superficie théorique du bénéficiaire ' + CLIENT_NOM + ' (en m²) :'
+        );
+
+        // ✅ NOUVEAU : bloquer si non renseignée
+        if (supTheo === null) {
+            // L'utilisateur a cliqué sur Annuler
+            if (callback) callback(null, false, 'Création annulée');
+            return;
+        }
+        if (supTheo.trim() === '' || isNaN(supTheo) || parseFloat(supTheo) < 0) {
+            alert('⚠️ La superficie théorique est obligatoire.');
+            if (callback) callback(null, false, 'Superficie théorique non renseignée');
+            return;
+        }
 
         const formData = new FormData();
         formData.append('nom', CLIENT_NOM);
         formData.append('telephone', CLIENT_TEL);
-        if (CLIENT_SEXE) formData.append('sexe', CLIENT_SEXE);   // ✅ AJOUT
+        if (CLIENT_SEXE) formData.append('sexe', CLIENT_SEXE);
         formData.append('client_id', CLIENT_ID);
+        formData.append('superficie_theorique', supTheo);   // ✅ NOUVEAU
 
         fetch(`/admin/dossiers/${DOSSIER_ID}/beneficiaires`, {
             method: 'POST',
@@ -598,6 +631,9 @@ function ouvrirModalBenefPourVersement(versementId) {
     document.getElementById('benefNom').value = '';
     document.getElementById('benefTelephone').value = '';
 
+    const supInput = document.getElementById('benefSuperficieTheorique');
+    if (supInput) supInput.value = '';
+
     // ✅ SEXE — Réinitialiser
     const sexeSelect = document.getElementById('benefSexe');
     if (sexeSelect) {
@@ -672,6 +708,9 @@ function sauvegarderBenef() {
     const cniFile = document.getElementById('benefCni').files[0];
     const clientId = document.getElementById('benefClientId')?.value || '';
 
+    // ✅ NOUVEAU : récupérer et valider la superficie théorique
+    const supTheo = document.getElementById('benefSuperficieTheorique').value.trim();
+
     if (!nom) {
         afficherMessageBenef('⚠️ Le nom est obligatoire', 'error');
         return;
@@ -682,6 +721,13 @@ function sauvegarderBenef() {
         return;
     }
 
+    // ✅ NOUVEAU : superficie théorique obligatoire
+    if (supTheo === '' || isNaN(supTheo) || parseFloat(supTheo) < 0) {
+        afficherMessageBenef('⚠️ La superficie théorique est obligatoire', 'error');
+        document.getElementById('benefSuperficieTheorique').focus();
+        return;
+    }
+
     const formData = new FormData();
     formData.append('nom', nom);
     formData.append('telephone', document.getElementById('benefTelephone').value);
@@ -689,9 +735,13 @@ function sauvegarderBenef() {
     if (clientId) formData.append('client_id', clientId);
     formData.append('sexe', document.getElementById('benefSexe')?.value || '');
 
+    // ✅ NOUVEAU : envoyer la superficie théorique
+    formData.append('superficie_theorique', supTheo);
+
     const btn = document.getElementById('btnSaveBenef');
     btn.disabled = true;
     btn.innerHTML = '⏳ Enregistrement...';
+
 
     fetch(`/admin/dossiers/${DOSSIER_ID}/beneficiaires`, {
         method: 'POST',

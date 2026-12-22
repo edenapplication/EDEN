@@ -293,6 +293,26 @@
     </div>
 </div>
 
+{{-- ═══════════════════════════════════════════════════════════ --}}
+{{-- ✅ CHAMP SUPERFICIE THÉORIQUE — GLOBAL (une seule fois)     --}}
+{{-- ═══════════════════════════════════════════════════════════ --}}
+<div id="blocSuperficieTheorique" style="display: none;">
+    <div class="mb-3">
+        <label for="superficie_theorique" class="form-label fw-bold">
+            Superficie théorique (m²) <span class="text-danger">*</span>
+        </label>
+        <input type="number"
+               step="0.01"
+               min="0"
+               name="superficie_theorique"
+               id="superficie_theorique"
+               class="form-control"
+               placeholder="Ex : 500"
+               required>
+        <small class="text-muted">Obligatoire — superficie prévue pour ce bénéficiaire.</small>
+    </div>
+</div>
+
 <style>
 @keyframes edenSpin {
     0%   { transform: rotate(0deg);   }
@@ -869,6 +889,187 @@ window.addEventListener('appinstalled', () => {
     document.getElementById('pwa-install-btn').style.display = 'none';
     deferredPrompt = null;
 });
+</script>
+
+<script>
+// ═══════════════════════════════════════════════════════════════
+// ✅ SUPERFICIE THÉORIQUE — détection automatique des formulaires
+//    de création de bénéficiaire (fonctionne sur TOUTES les pages)
+// ═══════════════════════════════════════════════════════════════
+(function () {
+
+    // ─────────────────────────────────────────────────────────
+    // 1) DÉTECTER UN FORMULAIRE DE BÉNÉFICIAIRE
+    // ─────────────────────────────────────────────────────────
+    // Un formulaire de bénéficiaire = un <form> qui contient
+    // un champ nom ET un champ telephone (signature du bénéficiaire)
+    function estFormulaireBeneficiaire(form) {
+        if (!form || form.tagName !== 'FORM') return false;
+        return !!(
+            form.querySelector('input[name="nom"]') &&
+            form.querySelector('input[name="telephone"], input[name="tel"]')
+        );
+    }
+
+    // ─────────────────────────────────────────────────────────
+    // 2) INJECTER LE CHAMP DANS UN FORMULAIRE
+    // ─────────────────────────────────────────────────────────
+    function injecterChampSuperficie(form) {
+        if (!form) return;
+
+        // Éviter les doublons
+        if (form.querySelector('#superficie_theorique')) return;
+
+        const bloc = document.getElementById('blocSuperficieTheorique');
+        if (!bloc) return;
+
+        // Insérer le bloc juste avant le bouton submit (ou à la fin)
+        const submitBtn = form.querySelector('button[type="submit"], input[type="submit"]');
+        if (submitBtn && submitBtn.parentNode) {
+            submitBtn.parentNode.insertBefore(bloc, submitBtn);
+        } else {
+            form.appendChild(bloc);
+        }
+
+        bloc.style.display = 'block';
+    }
+
+    // ─────────────────────────────────────────────────────────
+    // 3) SCANNER LA PAGE AU CHARGEMENT
+    // ─────────────────────────────────────────────────────────
+    function scannerFormulaires() {
+        document.querySelectorAll('form').forEach(function (form) {
+            if (estFormulaireBeneficiaire(form)) {
+                injecterChampSuperficie(form);
+            }
+        });
+    }
+
+    // ─────────────────────────────────────────────────────────
+    // 4) OBSERVER LES MODALS QUI S'OUVRENT (Bootstrap)
+    // ─────────────────────────────────────────────────────────
+    document.addEventListener('show.bs.modal', function (event) {
+        const modal = event.target;
+        // Chercher un formulaire de bénéficiaire dans le modal
+        modal.querySelectorAll('form').forEach(function (form) {
+            if (estFormulaireBeneficiaire(form)) {
+                injecterChampSuperficie(form);
+            }
+        });
+    });
+
+    // ─────────────────────────────────────────────────────────
+    // 5) OBSERVER LE DOM POUR LES FORMULAIRES AJOUTÉS DYNAMIQUEMENT
+    //    (ex. contenu chargé en AJAX dans un modal)
+    // ─────────────────────────────────────────────────────────
+    const observer = new MutationObserver(function (mutations) {
+        mutations.forEach(function (mutation) {
+            mutation.addedNodes.forEach(function (node) {
+                if (node.nodeType !== 1) return; // seulement les éléments
+                // Si c'est un formulaire
+                if (node.tagName === 'FORM' && estFormulaireBeneficiaire(node)) {
+                    injecterChampSuperficie(node);
+                }
+                // Si c'est un conteneur, chercher les formulaires à l'intérieur
+                if (node.querySelectorAll) {
+                    node.querySelectorAll('form').forEach(function (form) {
+                        if (estFormulaireBeneficiaire(form)) {
+                            injecterChampSuperficie(form);
+                        }
+                    });
+                }
+            });
+        });
+    });
+
+    // ─────────────────────────────────────────────────────────
+    // 6) BLOQUER LA SOUMISSION SI LE CHAMP EST VIDE
+    // ─────────────────────────────────────────────────────────
+    document.addEventListener('submit', function (e) {
+        const form = e.target;
+        if (!estFormulaireBeneficiaire(form)) return;
+
+        const input = form.querySelector('#superficie_theorique');
+        if (!input) {
+            // Le champ n'a pas été injecté → bloquer quand même
+            e.preventDefault();
+            e.stopPropagation();
+            e.stopImmediatePropagation();
+            alert('⚠️ Veuillez entrer la superficie théorique du bénéficiaire.');
+            return false;
+        }
+
+        const valeur = input.value.trim();
+        if (valeur === '' || isNaN(valeur) || parseFloat(valeur) < 0) {
+            e.preventDefault();
+            e.stopPropagation();
+            e.stopImmediatePropagation();
+
+            // Message visuel en haut
+            afficherMessageSuperficie('⚠️ Veuillez entrer la superficie théorique du bénéficiaire.');
+
+            input.classList.add('is-invalid');
+            input.focus();
+            input.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+            input.addEventListener('input', function () {
+                input.classList.remove('is-invalid');
+            }, { once: true });
+
+            return false;
+        }
+    }, true); // capture = true
+
+    // ─────────────────────────────────────────────────────────
+    // 7) MESSAGE VISUEL EN HAUT DE PAGE
+    // ─────────────────────────────────────────────────────────
+    function afficherMessageSuperficie(message) {
+        let container = document.getElementById('msg-superficie-container');
+        if (!container) {
+            container = document.createElement('div');
+            container.id = 'msg-superficie-container';
+            container.style.cssText = `
+                position: fixed;
+                top: 80px;
+                left: 50%;
+                transform: translateX(-50%);
+                z-index: 999999;
+                max-width: 600px;
+                width: 90%;
+            `;
+            document.body.appendChild(container);
+        }
+
+        container.innerHTML = `
+            <div style="
+                background: #dc2626;
+                color: white;
+                padding: 14px 20px;
+                border-radius: 10px;
+                box-shadow: 0 8px 24px rgba(220,38,38,0.4);
+                font-size: 14px;
+                font-weight: 600;
+                text-align: center;
+            ">${message}</div>
+        `;
+
+        setTimeout(() => { container.innerHTML = ''; }, 5000);
+    }
+
+    // ─────────────────────────────────────────────────────────
+    // 8) LANCEMENT
+    // ─────────────────────────────────────────────────────────
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', function () {
+            scannerFormulaires();
+            observer.observe(document.body, { childList: true, subtree: true });
+        });
+    } else {
+        scannerFormulaires();
+        observer.observe(document.body, { childList: true, subtree: true });
+    }
+
+})();
 </script>
 
 @yield('scripts')
