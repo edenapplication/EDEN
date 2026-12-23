@@ -28,9 +28,11 @@ class DjangoSyncController extends Controller
     /**
      * Affiche les bénéficiaires déjà synchronisés et ceux qui ne le sont pas.
      *
+     * Filtre : seuls les bénéficiaires ayant ENTIÈREMENT PAYÉ leur dossier technique.
+     *
      * Règle métier :
-     *  - Bénéficiaire AVEC lots actifs → infos des lots (grand site, site, TF, bloc, superficie = somme des lots)
-     *  - Bénéficiaire SANS lot        → infos du dossier porteur (grand site, site, TF) + superficie_théorique
+     *  - Bénéficiaire AVEC lots actifs → infos des lots
+     *  - Bénéficiaire SANS lot        → infos du dossier + superficie_théorique
      */
     public function index()
     {
@@ -60,11 +62,13 @@ class DjangoSyncController extends Controller
             ->filter(fn ($user) => !empty($user['username']))
             ->keyBy(fn ($user) => mb_strtoupper(trim($user['username']), 'UTF-8'));
 
+        // ✅ Filtre : bénéficiaires ayant entièrement payé leur dossier technique
         $beneficiaires = Beneficiaire::with([
             'dossier.grandSite',
             'dossier.site',
             'dossier.tf',
             'client',
+            'paiementsTechniques',
             'affectations' => function ($q) {
                 $q->where('statut', 'actif');
             },
@@ -75,7 +79,10 @@ class DjangoSyncController extends Controller
             'affectations.bloc',
         ])
         ->orderByDesc('created_at')
-        ->get();
+        ->get()
+        ->filter(function ($beneficiaire) {
+            return $this->dossierTechniqueEstPaye($beneficiaire);
+        });
 
         $dansDjango    = collect();
         $pasDansDjango = collect();
@@ -116,40 +123,40 @@ class DjangoSyncController extends Controller
                 ];
             }
             // ─────────────────────────────────────────────────────────
-// ✅ CAS 2 : aucun lot → on utilise le dossier porteur
-// ─────────────────────────────────────────────────────────
-else {
-    $dossier = $beneficiaire->dossier;
+            // ✅ CAS 2 : aucun lot → on utilise le dossier porteur
+            // ─────────────────────────────────────────────────────────
+            else {
+                $dossier = $beneficiaire->dossier;
 
-    $grandSites = collect();
-    $sites      = collect();
-    $tfs        = collect();
+                $grandSites = collect();
+                $sites      = collect();
+                $tfs        = collect();
 
-    if ($dossier) {
-        // ─── Grand Site : depuis le dossier ───
-        if ($dossier->grandSite) {
-            $grandSites = collect([$dossier->grandSite->nom])->filter()->values();
+                if ($dossier) {
+                    // Grand Site : depuis le dossier
+                    if ($dossier->grandSite) {
+                        $grandSites = collect([$dossier->grandSite->nom])->filter()->values();
 
-            // ─── Site : même valeur que le Grand Site ───
-            $sites = collect([$dossier->grandSite->nom])->filter()->values();
-        }
+                        // Site : même valeur que le Grand Site
+                        $sites = collect([$dossier->grandSite->nom])->filter()->values();
+                    }
 
-        // ─── TF : "Inconnu" en attendant une affectation ───
-        $tfs = collect(['Inconnu']);
-    }
+                    // TF : "Inconnu" en attendant une affectation
+                    $tfs = collect(['Inconnu']);
+                }
 
-    $dataAffichage = [
-        'grand_sites'       => $grandSites,
-        'sites'             => $sites,
-        'tfs'               => $tfs,
-        'blocs'             => collect(),
-        'lots'              => collect(),
-        'nb_lots'           => 0,
-        'superficie_totale' => (float) ($beneficiaire->superficie_theorique ?? 0),
-        'sans_lot'          => true,
-        'source'            => 'dossier',
-    ];
-}
+                $dataAffichage = [
+                    'grand_sites'       => $grandSites,
+                    'sites'             => $sites,
+                    'tfs'               => $tfs,
+                    'blocs'             => collect(),
+                    'lots'              => collect(),
+                    'nb_lots'           => 0,
+                    'superficie_totale' => (float) ($beneficiaire->superficie_theorique ?? 0),
+                    'sans_lot'          => true,
+                    'source'            => 'dossier',
+                ];
+            }
 
             if ($usersDjango->has($cle)) {
                 $dansDjango->push([
@@ -178,6 +185,24 @@ else {
     }
 
     /**
+     * Vérifie si le bénéficiaire a ENTIÈREMENT payé son dossier technique.
+     *
+     * Règle : total des paiements techniques du bénéficiaire >= prix_technique du dossier.
+     */
+    private function dossierTechniqueEstPaye(Beneficiaire $beneficiaire): bool
+    {
+        $dossier = $beneficiaire->dossier;
+        if (!$dossier) return false;
+
+        $prixTechnique = (float) ($dossier->prix_technique ?? 0);
+        if ($prixTechnique <= 0) return false;
+
+        $totalPaye = (float) $beneficiaire->paiementsTechniques->sum('montant');
+
+        return $totalPaye >= $prixTechnique;
+    }
+
+    /**
      * Export PDF de la liste des bénéficiaires.
      * Filtre "lots" : tous | avec | sans
      */
@@ -195,6 +220,8 @@ else {
 
         $query = Beneficiaire::with([
             'client',
+            'dossier',
+            'paiementsTechniques',
             'affectations' => function ($q) {
                 $q->where('statut', 'actif');
             },
@@ -207,7 +234,11 @@ else {
             $query->whereDoesntHave('affectations', $aUnLotActif);
         }
 
-        $beneficiaires = $query->orderByDesc('created_at')->get();
+        // ✅ Filtre : bénéficiaires ayant entièrement payé leur dossier technique
+        $beneficiaires = $query->orderByDesc('created_at')->get()
+            ->filter(function ($b) {
+                return $this->dossierTechniqueEstPaye($b);
+            });
 
         $lignes = $beneficiaires->map(function ($b) {
             $nbLots = $b->affectations
@@ -247,156 +278,159 @@ else {
     /**
      * Envoie les bénéficiaires sélectionnés vers Django.
      *
-     * Règle : superficie envoyée = somme des lots si lots actifs, sinon superficie_theorique.
+     * Filtre : seuls les bénéficiaires ayant entièrement payé leur dossier technique.
+     * Superficie envoyée = superficie_theorique.
      */
     public function envoyer(Request $request)
-{
-    $validated = $request->validate([
-        'beneficiaire_ids'   => ['required', 'array', 'min:1'],
-        'beneficiaire_ids.*' => [
-            'required', 'integer', 'distinct', 'exists:beneficiaires,id',
-        ],
-    ]);
+    {
+        $validated = $request->validate([
+            'beneficiaire_ids'   => ['required', 'array', 'min:1'],
+            'beneficiaire_ids.*' => [
+                'required', 'integer', 'distinct', 'exists:beneficiaires,id',
+            ],
+        ]);
 
-    $beneficiaires = Beneficiaire::with([
-        'dossier.paiements',
-        'dossier.grandSite',
-        'client',
-        'affectations.lot',
-        'affectations.site',
-    ])
-    ->whereIn('id', $validated['beneficiaire_ids'])
-    ->get();
+        $beneficiaires = Beneficiaire::with([
+            'dossier.paiements',
+            'dossier.grandSite',
+            'client',
+            'paiementsTechniques',
+            'affectations.lot',
+            'affectations.site',
+        ])
+        ->whereIn('id', $validated['beneficiaire_ids'])
+        ->get()
+        ->filter(function ($beneficiaire) {
+            // ✅ Filtre : dossier technique entièrement payé
+            return $this->dossierTechniqueEstPaye($beneficiaire);
+        });
 
-    if ($beneficiaires->isEmpty()) {
-        return response()->json([
-            'success' => false,
-            'error'   => 'Aucun bénéficiaire trouvé.',
-        ], 404);
-    }
+        if ($beneficiaires->isEmpty()) {
+            return response()->json([
+                'success' => false,
+                'error'   => 'Aucun bénéficiaire éligible (dossier technique non payé).',
+            ], 422);
+        }
 
-    $payload = [];
+        $payload = [];
 
-    foreach ($beneficiaires as $beneficiaire) {
-        $nom = trim($beneficiaire->nom ?? '');
-        if ($nom === '') continue;
+        foreach ($beneficiaires as $beneficiaire) {
+            $nom = trim($beneficiaire->nom ?? '');
+            if ($nom === '') continue;
 
-        $username = $this->genererIdentifiant($beneficiaire);
-        $dossiers = [];
-        $dossier  = $beneficiaire->dossier;
+            $username = $this->genererIdentifiant($beneficiaire);
+            $dossiers = [];
+            $dossier  = $beneficiaire->dossier;
 
-        // ✅ Superficie : toujours la superficie théorique
-        $superficie = (float) ($beneficiaire->superficie_theorique ?? 0);
+            // ✅ Superficie : toujours la superficie théorique
+            $superficie = (float) ($beneficiaire->superficie_theorique ?? 0);
 
-        if ($dossier) {
-            $paiement = $dossier->paiements->first();
-            $datePaiement = null;
-            if ($paiement && $paiement->date_paiement) {
-                $datePaiement = Carbon::parse($paiement->date_paiement)->format('Y-m-d');
+            if ($dossier) {
+                $paiement = $dossier->paiements->first();
+                $datePaiement = null;
+                if ($paiement && $paiement->date_paiement) {
+                    $datePaiement = Carbon::parse($paiement->date_paiement)->format('Y-m-d');
+                }
+
+                // ✅ Intitulé = le Site
+                $site = null;
+                $premiereAffectation = $beneficiaire->affectations->first();
+                if ($premiereAffectation && $premiereAffectation->site) {
+                    $site = $premiereAffectation->site->name;
+                } elseif ($dossier->grandSite) {
+                    $site = $dossier->grandSite->nom;
+                }
+
+                $intitule = $site ?: $dossier->nom_dossier;
+
+                $dossiers[] = [
+                    'laravel_id'    => $dossier->id,
+                    'intitule'      => $intitule,
+                    'superficie'    => $superficie,
+                    'date_paiement' => $datePaiement,
+                    'notes'         => 'EDEN GROUP',
+                ];
             }
 
-            // ✅ Intitulé = le Site
-            //    - si des lots sont affectés → site du premier lot
-            //    - sinon → site = grand site du dossier (règle établie précédemment)
-            $site = null;
-
-            $premiereAffectation = $beneficiaire->affectations->first();
-            if ($premiereAffectation && $premiereAffectation->site) {
-                $site = $premiereAffectation->site->name;
-            } elseif ($dossier->grandSite) {
-                $site = $dossier->grandSite->nom;
-            }
-
-            $intitule = $site ?: $dossier->nom_dossier;
-
-            $dossiers[] = [
-                'laravel_id'    => $dossier->id,
-                'intitule'      => $intitule,
-                'superficie'    => $superficie,
-                'date_paiement' => $datePaiement,
-                'notes'         => 'EDEN GROUP',
+            $payload[] = [
+                'laravel_id' => $beneficiaire->id,
+                'username'   => $username,
+                'nom'        => $username,
+                'email'      => $this->genererEmail($username),
+                'phone'      => $beneficiaire->telephone ?: ($beneficiaire->client?->phone ?? ''),
+                'city'       => 'Yaoundé',
+                'sexe'       => $beneficiaire->sexe ?: 'masculin',
+                'dossiers'   => $dossiers,
             ];
         }
 
-        $payload[] = [
-            'laravel_id' => $beneficiaire->id,
-            'username'   => $username,
-            'nom'        => $username,
-            'email'      => $this->genererEmail($username),
-            'phone'      => $beneficiaire->telephone ?: ($beneficiaire->client?->phone ?? ''),
-            'city'       => 'Yaoundé',
-            'sexe'       => $beneficiaire->sexe ?: 'masculin',
-            'dossiers'   => $dossiers,
-        ];
-    }
-
-    if (empty($payload)) {
-        return response()->json([
-            'success' => false,
-            'error'   => 'Aucun bénéficiaire valide à synchroniser.',
-        ], 422);
-    }
-
-    try {
-        $resultat = $this->django->importerClients($payload);
-
-        if (!is_array($resultat)) {
-            throw new \RuntimeException('Réponse Django invalide.');
-        }
-
-        $data = $resultat['data'] ?? $resultat;
-
-        if (isset($data['error'])) {
+        if (empty($payload)) {
             return response()->json([
                 'success' => false,
-                'error'   => $data['error'],
-            ], 400);
+                'error'   => 'Aucun bénéficiaire valide à synchroniser.',
+            ], 422);
         }
 
-        $clientsCreated  = $data['clients_created']  ?? 0;
-        $clientsUpdated  = $data['clients_updated']  ?? 0;
-        $dossiersCreated = $data['dossiers_created'] ?? 0;
-        $dossiersSkipped = $data['dossiers_skipped'] ?? 0;
-        $errors          = $data['errors']           ?? [];
+        try {
+            $resultat = $this->django->importerClients($payload);
 
-        DjangoSync::create([
-            'imported_at'      => now(),
-            'clients_created'  => $clientsCreated,
-            'clients_updated'  => $clientsUpdated,
-            'dossiers_created' => $dossiersCreated,
-            'dossiers_skipped' => $dossiersSkipped,
-            'errors_count'     => count($errors),
-        ]);
+            if (!is_array($resultat)) {
+                throw new \RuntimeException('Réponse Django invalide.');
+            }
 
-        $message = sprintf(
-            '%d compte(s) créé(s), %d mis à jour, %d dossier(s) créé(s).',
-            $clientsCreated,
-            $clientsUpdated,
-            $dossiersCreated
-        );
+            $data = $resultat['data'] ?? $resultat;
 
-        return response()->json([
-            'success'          => true,
-            'message'          => $message,
-            'clients_created'  => $clientsCreated,
-            'clients_updated'  => $clientsUpdated,
-            'dossiers_created' => $dossiersCreated,
-            'dossiers_skipped' => $dossiersSkipped,
-            'errors'           => $errors,
-        ]);
+            if (isset($data['error'])) {
+                return response()->json([
+                    'success' => false,
+                    'error'   => $data['error'],
+                ], 400);
+            }
 
-    } catch (\Throwable $e) {
-        Log::error('Erreur synchronisation Django', [
-            'message'          => $e->getMessage(),
-            'beneficiaire_ids' => $validated['beneficiaire_ids'],
-        ]);
+            $clientsCreated  = $data['clients_created']  ?? 0;
+            $clientsUpdated  = $data['clients_updated']  ?? 0;
+            $dossiersCreated = $data['dossiers_created'] ?? 0;
+            $dossiersSkipped = $data['dossiers_skipped'] ?? 0;
+            $errors          = $data['errors']           ?? [];
 
-        return response()->json([
-            'success' => false,
-            'error'   => 'Erreur pendant la synchronisation : ' . $e->getMessage(),
-        ], 500);
+            DjangoSync::create([
+                'imported_at'      => now(),
+                'clients_created'  => $clientsCreated,
+                'clients_updated'  => $clientsUpdated,
+                'dossiers_created' => $dossiersCreated,
+                'dossiers_skipped' => $dossiersSkipped,
+                'errors_count'     => count($errors),
+            ]);
+
+            $message = sprintf(
+                '%d compte(s) créé(s), %d mis à jour, %d dossier(s) créé(s).',
+                $clientsCreated,
+                $clientsUpdated,
+                $dossiersCreated
+            );
+
+            return response()->json([
+                'success'          => true,
+                'message'          => $message,
+                'clients_created'  => $clientsCreated,
+                'clients_updated'  => $clientsUpdated,
+                'dossiers_created' => $dossiersCreated,
+                'dossiers_skipped' => $dossiersSkipped,
+                'errors'           => $errors,
+            ]);
+
+        } catch (\Throwable $e) {
+            Log::error('Erreur synchronisation Django', [
+                'message'          => $e->getMessage(),
+                'beneficiaire_ids' => $validated['beneficiaire_ids'],
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'error'   => 'Erreur pendant la synchronisation : ' . $e->getMessage(),
+            ], 500);
+        }
     }
-}
 
     /**
      * Retourne les Grands Sites disponibles pour l'affectation (AJAX modal)
