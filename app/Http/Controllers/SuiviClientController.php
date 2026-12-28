@@ -577,7 +577,10 @@ public function index(Request $request)
         $message .= "\n📅 " . now()->format('d/m/Y à H:i');
         $message .= "\n🔗 EDEN GROUP";
 
-        $url = "https://wa.me/237653350503?text=" . urlencode($message);
+      // ✅ Tronquer le message pour éviter un 414 sur wa.me
+$message = mb_substr($message, 0, 1500);
+
+$url = "https://wa.me/237653350503?text=" . urlencode($message);
 
         return response()->json([
             'success' => true,
@@ -1484,6 +1487,8 @@ public function index(Request $request)
     {
         $whatsappNumber = '237653350503';
 
+         $clients = $clients->take(50);
+
         $message = "📢 *EDEN GROUP - Nouveaux clients*\n\n";
         $message .= "Voici la liste des clients récents :\n\n";
 
@@ -1511,6 +1516,7 @@ public function index(Request $request)
         $message .= "\n---\n";
         $message .= "📅 Envoyé le " . now()->format('d/m/Y à H:i');
         $message .= "\n🔗 EDEN GROUP - Suivi Client";
+        $message = mb_substr($message, 0, 1500);
 
         return response()->json([
             'success' => true,
@@ -1587,9 +1593,11 @@ public function index(Request $request)
             $number = '237' . $number;
         }
 
-        return redirect(
-            "https://wa.me/{$number}?text=" . urlencode($message)
-        );
+        $message = mb_substr($message, 0, 1500);
+
+return redirect(
+    "https://wa.me/{$number}?text=" . urlencode($message)
+);
     }
 
     /*

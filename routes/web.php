@@ -288,14 +288,15 @@ Route::get('/api/grand-sites/{grandSite}/sites',
         // ── SUIVI CLIENT — ACTIONS SPÉCIFIQUES ──
         Route::post('/suivi-client/toggle-new/{client}', [SuiviClientController::class, 'toggleNew'])->name('suivi-client.toggle-new');
         Route::post('/suivi-client/actions-group',       [SuiviClientController::class, 'actionsGroup'])->name('suivi-client.actions-group');
-        Route::get('/suivi-client/export-pdf',           [SuiviClientController::class, 'exportPdf'])->name('suivi-client.export-pdf');
-        Route::get('/suivi-client/export-pdf-selected',  [SuiviClientController::class, 'exportPdfSelected'])->name('suivi-client.export-pdf-selected');
+        Route::post('/suivi-client/export-pdf',          [SuiviClientController::class, 'exportPdf'])->name('suivi-client.export-pdf');
+Route::post('/suivi-client/export-pdf-selected', [SuiviClientController::class, 'exportPdfSelected'])->name('suivi-client.export-pdf-selected');
         Route::get('/suivi-client/export-documents/{client}', [SuiviClientController::class, 'exportDocuments'])->name('suivi-client.export-documents');
         Route::post('/suivi-client/download-documents-zip',   [SuiviClientController::class, 'downloadDocumentsZip'])->name('suivi-client.download-documents-zip');
 
         // ── CLIENTS ──
         Route::post('/clients/{clientId}/modifier-nom', [SuiviClientController::class, 'modifierNom'])->name('clients.modifier-nom');
         Route::get('/clients/{client}/whatsapp',        [SuiviClientController::class, 'whatsappClient'])->name('clients.whatsapp');
+        
         Route::post('/suivi-client/toggle-antidate/{clientId}', [SuiviClientController::class, 'toggleAntidate'])
     ->name('suivi-client.toggle-antidate');
 
